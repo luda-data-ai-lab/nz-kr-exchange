@@ -1,0 +1,165 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { digest } from "./credentials";
+import { demoData, demoInvite, demoPassword, demoTotpSecret } from "./demo";
+import { MockAuthRepository } from "./repository";
+import { AuthService } from "./service";
+import { totpCode } from "./totp";
+
+const day = 86_400_000;
+let demo: Awaited<ReturnType<typeof demoData>>;
+
+beforeAll(async () => {
+  demo = await demoData();
+});
+
+function fixture(overrides = {}) {
+  const seed = { users: structuredClone(demo.users), inviteCode: { ...demo.inviteCode, ...overrides } };
+  const repository = new MockAuthRepository(Promise.resolve(seed));
+  let now = Date.now();
+  const service = new AuthService(repository, () => new Date(now));
+  const ip = "127.0.0.1";
+  const login = (nickname: string, password = demoPassword) => service.login({ nickname, password }, ip);
+  const signup = (nickname = "new_kiwi", inviteCode = demoInvite) =>
+    service.signup({ nickname, inviteCode, password: demoPassword, avatarPreset: "kiwi" }, ip);
+  const code = () => totpCode(demoTotpSecret, Math.floor(now / 30_000));
+  const admin = async () => service.mfa((await login("admin_james")).token, { code: code() }, ip);
+  return { repository, service, login, signup, code, admin, ip, advance: (ms: number) => { now += ms; } };
+}
+
+describe("closed signup and approval", () => {
+  it("consumes exactly one use in a race without storing plaintext invite codes or PII", async () => {
+    const { signup, repository } = fixture({ maxUses: 1 });
+    const results = await Promise.allSettled([signup(), signup("new_wave")]);
+    expect(results.filter((result) => result.status === "fulfilled")).toEqual([
+      { status: "fulfilled", value: { status: "PENDING" } },
+    ]);
+    const denied = results.find((result) => result.status === "rejected");
+    expect(denied).toMatchObject({ reason: { code: "INVALID_INVITE" } });
+    const invite = await repository.transaction((tx) => tx.inviteByHash(digest(demoInvite)));
+    expect(invite).toMatchObject({ usedCount: 1, codeHash: expect.stringMatching(/^[a-f0-9]{64}$/) });
+    expect(await repository.transaction((tx) => tx.inviteByHash(demoInvite))).toBeNull();
+  });
+
+  it.each([
+    ["invalid", { codeHash: "unrelated" }], ["expired", { expiresAt: new Date(0) }],
+    ["revoked", { revokedAt: new Date() }], ["exhausted", { maxUses: 2, usedCount: 2 }],
+  ])("refuses a %s invite", async (_label, invite) => {
+    await expect(fixture(invite).signup()).rejects.toMatchObject({ code: "INVALID_INVITE" });
+  });
+
+  it("blocks repeated pending and rejected applications, and rate-limits by identifier", async () => {
+    const { signup, login, admin, service } = fixture();
+    for (let i = 0; i < 5; i++) {
+      await expect(signup("PENDING_HANA")).rejects.toMatchObject({ code: "ACCOUNT_PENDING" });
+    }
+    await expect(signup("pending_hana")).rejects.toMatchObject({ code: "RATE_LIMITED" });
+    await expect(login("pending_hana")).rejects.toMatchObject({ code: "ACCOUNT_PENDING" });
+    await service.manage((await admin()).token, "demo-5", "reject", {});
+    await expect(service.signup({
+      nickname: "pending_hana", inviteCode: demoInvite, password: demoPassword, avatarPreset: "kiwi",
+    }, "192.0.2.1")).rejects.toMatchObject({ code: "RATE_LIMITED" });
+    const fresh = fixture();
+    await fresh.service.manage((await fresh.admin()).token, "demo-5", "reject", {});
+    await expect(fresh.signup("pending_hana")).rejects.toMatchObject({ code: "ACCOUNT_REJECTED" });
+    await expect(fresh.login("pending_hana")).rejects.toMatchObject({ code: "ACCOUNT_REJECTED" });
+  });
+
+  it("requires consent and records timestamp, actor and target together with approval", async () => {
+    const { admin, service, repository, login } = fixture();
+    const { token } = await admin();
+    await expect(service.manage(token, "demo-5", "approve", { guardianConsentConfirmed: "true" }))
+      .rejects.toMatchObject({ code: "CONSENT_REQUIRED" });
+    expect((await repository.transaction((tx) => tx.recentAudit())).some(({ action }) => action === "APPROVE")).toBe(false);
+    await service.manage(token, "demo-5", "approve", { guardianConsentConfirmed: true });
+    const records = await repository.transaction((tx) => tx.recentAudit());
+    expect(records[0]).toMatchObject({
+      actorId: "demo-0", targetUserId: "demo-5", action: "APPROVE", reason: "GUARDIAN_CONSENT_CONFIRMED",
+      metadata: { guardianConsentConfirmedAt: records[0].createdAt.toISOString() },
+    });
+    expect((await login("pending_hana")).user.status).toBe("APPROVED");
+  });
+});
+
+describe("session and administrator security", () => {
+  it("denies guests and non-admins, and returns a safelisted DTO", async () => {
+    const { service, login } = fixture();
+    await expect(service.overview(undefined)).rejects.toMatchObject({ status: 401 });
+    await expect(service.me(undefined)).rejects.toMatchObject({ status: 401 });
+    const { token } = await login("kiwi_mia");
+    await expect(service.overview(token)).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+    expect(await service.me(token)).toEqual({
+      id: "demo-1", nickname: "kiwi_mia", avatarPreset: "kiwi", role: "MEMBER",
+      status: "APPROVED", mustChangePassword: false,
+    });
+  });
+
+  it("enforces and rotates MFA, rejects replay, and expires the admin session", async () => {
+    const { service, login, code, ip, advance } = fixture();
+    const loginResult = await login("admin_james");
+    expect(loginResult.mfaRequired).toBe(true);
+    const old = loginResult.token;
+    await expect(service.overview(old)).rejects.toMatchObject({ code: "MFA_REQUIRED" });
+    const goodCode = code();
+    await expect(service.mfa(old, { code: goodCode === "000000" ? "000001" : "000000" }, ip))
+      .rejects.toMatchObject({ code: "INVALID_TOTP" });
+    const { token } = await service.mfa(old, { code: goodCode }, ip);
+    expect(token).not.toBe(old);
+    await expect(service.me(old)).rejects.toMatchObject({ status: 401 });
+    expect((await service.overview(token)).audit[0].action).toBe("MFA_VERIFIED");
+    await expect(service.mfa((await login("admin_james")).token, { code: goodCode }, ip))
+      .rejects.toMatchObject({ code: "INVALID_TOTP" });
+    advance(8 * 3_600_000);
+    await expect(service.overview(token)).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("immediately revokes all sessions on incident, suspension and password change", async () => {
+    const { service, admin, login, ip, repository } = fixture();
+    const manager = (await admin()).token;
+    const a = (await login("kiwi_mia")).token;
+    const b = (await login("kiwi_mia")).token;
+    await service.manage(manager, "demo-1", "revoke-sessions", {});
+    for (const old of [a, b]) {
+      await expect(service.me(old)).rejects.toMatchObject({ status: 401 });
+      expect(await repository.transaction((tx) => tx.sessionByHash(digest(old)))).toBeNull();
+    }
+    const first = (await login("kiwi_mia")).token;
+    const other = (await login("kiwi_mia")).token;
+    const changed = await service.changePassword(first, { currentPassword: demoPassword, password: "new-strong-password" }, ip);
+    expect(changed.token).not.toBe(first);
+    for (const old of [first, other]) await expect(service.me(old)).rejects.toMatchObject({ status: 401 });
+    await service.manage(manager, "demo-1", "suspend", {});
+    await expect(service.me(changed.token)).rejects.toMatchObject({ status: 401 });
+    await expect(login("kiwi_mia", "new-strong-password")).rejects.toMatchObject({ code: "ACCOUNT_SUSPENDED" });
+    expect((await repository.transaction((tx) => tx.userById("demo-1")))?.tokenVersion).toBe(3);
+  }, 15_000);
+
+  it("exchanges a temporary password for exactly one restricted session, then requires a new password", async () => {
+    const { service, admin, login, ip, repository } = fixture();
+    const existing = (await login("kiwi_mia")).token;
+    const { temporaryPassword } = await service.manage((await admin()).token, "demo-1", "temp-password", {});
+    if (!temporaryPassword) throw new Error("Expected a temporary password.");
+    expect(temporaryPassword).toHaveLength(43);
+    await expect(service.me(existing)).rejects.toMatchObject({ status: 401 });
+    const loginResults = await Promise.allSettled([
+      login("kiwi_mia", temporaryPassword), login("kiwi_mia", temporaryPassword),
+    ]);
+    const once = loginResults.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+    expect(once).toHaveLength(1);
+    const { token } = once[0];
+    expect((await service.me(token)).mustChangePassword).toBe(true);
+    await expect(service.overview(token)).rejects.toMatchObject({ code: "PASSWORD_CHANGE_REQUIRED" });
+    const changed = await service.changePassword(token, { currentPassword: temporaryPassword, password: "new-strong-password" }, ip);
+    expect((await service.me(changed.token)).mustChangePassword).toBe(false);
+    expect(JSON.stringify(await repository.transaction((tx) => tx.recentAudit()))).not.toContain(temporaryPassword);
+  }, 15_000);
+
+  it("enforces member idle expiry and clears valid sessions on logout", async () => {
+    const { service, login, advance } = fixture();
+    const { token } = await login("kiwi_mia");
+    advance(day);
+    await expect(service.me(token)).rejects.toMatchObject({ status: 401 });
+    const fresh = (await login("kiwi_mia")).token;
+    await service.logout(fresh);
+    await expect(service.me(fresh)).rejects.toMatchObject({ status: 401 });
+  });
+});

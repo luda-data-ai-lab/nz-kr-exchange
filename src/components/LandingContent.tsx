@@ -13,6 +13,10 @@ export function LandingContent() {
           <p className="inline-block rounded-full bg-teal-800 px-3 py-1 text-sm font-semibold text-teal-50">{messages.landingBadge}</p>
           <h1 className="mt-5 max-w-lg break-keep text-3xl font-bold tracking-tight sm:text-5xl">{messages.landingTitle}</h1>
           <p className="mt-5 max-w-xl leading-relaxed text-teal-50">{messages.landingIntro}</p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Link className="rounded-xl bg-white px-4 py-2 font-semibold text-teal-950 hover:bg-teal-50" href="/signup">{messages.auth.signup}</Link>
+            <Link className="rounded-xl border border-teal-100 px-4 py-2 font-semibold hover:bg-teal-800" href="/login">{messages.auth.login}</Link>
+          </div>
         </section>
         <section className="rounded-3xl border border-teal-100 bg-teal-50 px-6 py-9 sm:p-10">
           <h2 className="text-xl font-bold text-teal-950">{messages.safetyTitle}</h2>

@@ -1,6 +1,6 @@
 # 뉴질랜드-한국 학생 언어교환 플랫폼 개발·운영 가이드 (`DEVIN.md`)
 
-> 상태: 승인됨 — Slice 1 진행 중<br>
+> 상태: Slice 2 구현<br>
 > 저장소: `luda-data-ai-lab/NZ-kr-exchange`<br>
 > James 로컬 경로: `D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange`<br>
 > 운영 서버 경로: `/home/ubuntu/NZ-kr-exchange` (Ubuntu EC2, `pm2` + `nginx` + `certbot`, `ludaresearch.org` 서브도메인)
@@ -42,15 +42,15 @@ $env:MOCK_MODE="true"; npm run dev
 
 - **로컬 앱 접속 URL**: `http://localhost:3000`
 - **상태 확인 URL**: `http://localhost:3000/api/health`
-- **앱 내 사용자 매뉴얼 URL (Slice 1)**:
+- **앱 내 사용자 매뉴얼 URL**:
   - 한국어: `http://localhost:3000/manual/ko`
   - 영어: `http://localhost:3000/manual/en`
-- **관리자(보호자) 화면 URL (후속 슬라이스 예정)**: `http://localhost:3000/admin`
+- **관리자(보호자) 화면 URL (관리자 MFA 완료 후)**: `http://localhost:3000/admin`
 
-Prisma 7은 `prisma.config.ts`에서 `.env`의 `DATABASE_URL`과 시드 명령을 읽습니다. Prisma 마이그레이션 및 개발 시드 데이터가 구현된 뒤에는 로컬 PostgreSQL을 준비하고 다음 명령을 사용합니다.
+Mock 모드는 PostgreSQL 없이 데모 계정과 초대 코드를 제공합니다. 실제 데이터 어댑터를 개발 환경에서 검증하려면 로컬 PostgreSQL을 준비하고 `.env`에 개발용 `DATABASE_URL`을 설정하세요. Prisma 7은 `prisma.config.ts`에서 `DATABASE_URL`과 시드 명령을 읽습니다.
 
 ```powershell
-$env:MOCK_MODE="true"; npx prisma migrate dev; npx prisma db seed
+$env:NODE_ENV="development"; $env:MOCK_MODE="false"; npx prisma migrate deploy; npx prisma db seed; npm run dev
 ```
 
 ### 테스트 및 검증 명령 (PowerShell)
@@ -127,6 +127,9 @@ SMTP_PASS="REPLACE_WITH_SMTP_PASS"
 - TLS 인증서: `certbot --nginx -d nzkr.ludaresearch.org`
 
 ### 5.2 배포 절차 (순서대로 실행)
+
+운영에서는 데모 시드를 실행할 수 없습니다. 첫 관리자와 초대 코드는 제한된 권한의 DB 운영자가 별도로 준비해야 합니다. 실제 비밀번호·TOTP 키와 초대 코드 원문은 저장소나 로그에 남기지 마세요. 관리자 행에는 bcrypt(cost 12+) 비밀번호 해시, 승인 상태, `ADMIN` 역할과 인증 앱에 설정한 TOTP 키(16진수)를 등록합니다. 초대 코드의 원문은 128비트 이상의 난수로 만들고 DB에는 SHA-256 해시만 저장합니다. `APP_URL`은 외부 HTTPS 주소로 설정하며, Nginx가 클라이언트의 `X-Real-IP`를 실제 클라이언트 IP로 덮어써야 합니다.
+
 1. **코드 배치 및 환경변수 설정**
    ```bash
    cd /home/ubuntu
