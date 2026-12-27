@@ -1,4 +1,4 @@
-# NZ-KR Exchange user manual (Slice 3)
+# NZ-KR Exchange user manual (Slice 4)
 
 NZ-KR Exchange is a private language exchange community for students in New Zealand and Korea.
 The home page introduces asynchronous language practice between New Zealand (Pacific/Auckland) and Korea (Asia/Seoul). You can now apply with an invitation and log in after approval. Student messaging is not available yet.
@@ -9,6 +9,14 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 2. Wait for an administrator to tell you the application is approved. Do not apply again while waiting or after rejection; speak with the administrator if you need help.
 3. Select **Log in** and enter your nickname and password. Use **Log out** in the header when you are done, especially on a shared device.
 4. If you forget your password, contact the administrator privately. No email or phone number is collected for recovery. Log in once within 30 minutes of issuance and immediately set a new password. If it expires or you leave before finishing, ask for another temporary password.
+
+## Your profile and the time in both countries
+
+- After logging in, select **My profile** (/profile) in the header. Choose a preset avatar, your time zone (New Zealand or Korea), your first language, the language you are learning (it must be the other one), your level in it and, optionally, interests. Select **Save profile**.
+- Your nickname is your login name and cannot be changed here. There are no boxes for your real name, school, contact details or location, and there is no photo upload.
+- Only you can open your profile; other members cannot see it and there is no member directory. An administrator's audit log records that you saved it and when, not what you chose.
+- The same page shows the current date and time in New Zealand (Pacific/Auckland) and Korea (Asia/Seoul). Daylight saving is applied automatically: New Zealand is 4 hours ahead of Korea in the New Zealand summer and 3 hours ahead in winter. The times come from your device clock.
+- You can save up to 10 times in 15 minutes.
 
 ## Administration
 

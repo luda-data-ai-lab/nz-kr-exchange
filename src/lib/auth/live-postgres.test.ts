@@ -63,6 +63,24 @@ live("PostgreSQL 17 authentication concurrency (disposable seeded DB)", () => {
       where: { tokenHash: memberSessionHash }, data: { lastActiveAt: new Date(Date.now() - 61_000) },
     });
 
+    const profile = {
+      avatarPreset: "wave", nativeLanguage: "en", learningLanguage: "ko", languageLevel: "beginner",
+      timeZone: "Pacific/Auckland", interests: ["music", "food"],
+    };
+    const saves = await Promise.all(logins.slice(0, 6).map((response) =>
+      call("/api/profile", { cookie: token(response), body: profile })));
+    expect(saves.map((response) => response.status)).toEqual(Array(6).fill(200));
+    expect(await (await call("/api/profile", { cookie: memberCookie })).json()).toMatchObject({
+      nickname: "kiwi_mia", avatarPreset: "wave", settings: { timeZone: "Pacific/Auckland", interests: ["food", "music"] },
+    });
+    expect(await db.profile.count({ where: { userId: user.id } })).toBe(1);
+    expect(await db.auditLog.count({ where: { actorId: user.id, action: "PROFILE_UPDATED" } })).toBeGreaterThanOrEqual(6);
+    for (const invalid of [
+      { learningLanguage: "en" }, { timeZone: "Europe/London" }, { interests: ["free text"] },
+    ]) {
+      await expect(db.profile.update({ where: { userId: user.id }, data: invalid })).rejects.toThrow();
+    }
+
     const challenge = await call("/api/auth/login", { body: { nickname: "admin_james", password: demoPassword } });
     expect(challenge.status).toBe(200);
     const admin = await call("/api/auth/mfa/verify", {
