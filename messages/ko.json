@@ -50,7 +50,7 @@
     "revokeOwnSessions": "내 관리자 세션 모두 종료",
     "guardianConsent": "만 14세 미만에 대한 요건을 포함한 법정대리인 동의를 확인했습니다.",
     "saved": "처리가 기록되었습니다.",
-    "tempPasswordHelp": "이 화면에만 표시됩니다. 회원에게 비공개로 전달하세요. 한 번만 로그인할 수 있습니다.",
+    "tempPasswordHelp": "이 화면에만 표시됩니다. 회원에게 비공개로 전달하세요. 30분 이내에 한 번만 로그인할 수 있습니다.",
     "dismiss": "비밀번호 숨기기",
     "avatars": {
       "kiwi": "키위",
@@ -74,7 +74,8 @@
       "INVALID_PASSWORD": "12자 이상, UTF-8 기준 72바이트 이하인 다른 비밀번호를 선택하세요.",
       "NICKNAME_UNAVAILABLE": "이 닉네임은 사용할 수 없습니다.",
       "INVALID_INVITE": "유효하지 않거나 더 이상 사용할 수 없는 초대 코드입니다.",
-      "INVALID_CREDENTIALS": "닉네임 또는 비밀번호가 올바르지 않습니다.",
+    "INVALID_CREDENTIALS": "닉네임 또는 비밀번호가 올바르지 않습니다.",
+    "TEMP_PASSWORD_EXPIRED": "임시 비밀번호가 만료되었습니다. 관리자에게 다시 발급받으세요.",
       "INVALID_TOTP": "인증 번호가 잘못되었거나 이미 사용되었습니다.",
       "MFA_REQUIRED": "관리자 2단계 인증을 먼저 완료하세요.",
       "MFA_NOT_CONFIGURED": "관리자 2단계 인증이 설정되지 않았습니다.",

@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Session, User } from "@prisma/client";
 import { digest, hashPassword, randomCredential, verifyPassword } from "./credentials";
 import { avatars, type AdminAction, type SafeUser } from "./public";
@@ -7,6 +8,9 @@ import { verifyTotp } from "./totp";
 
 const hour = 3_600_000;
 const day = 24 * hour;
+const activityInterval = 60_000;
+const loginFailureWindow = 60_000;
+const loginFailureLimit = 20;
 const dummyHash = "$2b$12$KvAGYBfoMvQkhN7qcLzcqeuV9HWRj2HYGXZIJetlaQYTh5gsg39hy";
 
 export class AuthError extends Error {
@@ -82,8 +86,9 @@ async function requireAdminMfa(tx: AuthTransaction, token: string | undefined, n
   return context;
 }
 
-async function touch(tx: AuthTransaction, session: Session, now: Date) {
-  if (now > session.lastActiveAt) await tx.touchSession(session.id, now);
+function rateKey(action: string, value: string) {
+  return createHmac("sha256", process.env.SESSION_SECRET ?? "mock-rate-key")
+    .update(`${action}:${value}`).digest("hex");
 }
 
 async function invalidate(tx: AuthTransaction, user: User) {
@@ -95,15 +100,21 @@ async function invalidate(tx: AuthTransaction, user: User) {
 export class AuthService {
   constructor(private readonly repository: AuthRepository, private readonly clock = () => new Date()) {}
 
+  private async touch(session: Session, now: Date) {
+    const cutoff = new Date(now.getTime() - activityInterval);
+    if (session.lastActiveAt > cutoff) return;
+    await this.repository.touchSession(session.id, now, cutoff).catch(() => {
+      console.warn("Unable to refresh session activity; details suppressed.");
+    });
+  }
+
   private async rateLimit(action: string, ip: string, identifier: string, limit: number) {
     const now = this.clock();
-    const key = (value: string) => createHmac("sha256", process.env.SESSION_SECRET ?? "mock-rate-key")
-      .update(`${action}:${value}`).digest("hex");
     const allowed = await this.repository.transaction(async (tx) => {
-      const ipAllowed = await tx.chargeAttempt(key(`ip:${ip}`), now, 15 * 60_000, limit * 4);
-      const idAllowed = await tx.chargeAttempt(key(`id:${identifier}`), now, 15 * 60_000, limit);
+      const ipAllowed = await tx.chargeAttempt(rateKey(action, `ip:${ip}`), now, 15 * 60_000, limit * 4);
+      const idAllowed = await tx.chargeAttempt(rateKey(action, `id:${identifier}`), now, 15 * 60_000, limit);
       return ipAllowed && idAllowed;
-    });
+    }, "committed");
     if (!allowed) fail(429, "RATE_LIMITED");
   }
 
@@ -126,7 +137,7 @@ export class AuthService {
       }
       return invite;
     };
-    await this.repository.transaction((tx) => checkInvite(tx, this.clock()));
+    await this.repository.transaction((tx) => checkInvite(tx, this.clock()), "snapshot");
     const passwordHash = await hashPassword(password);
     return this.repository.transaction(async (tx) => {
       const invite = await checkInvite(tx, this.clock());
@@ -140,20 +151,34 @@ export class AuthService {
     const nickname = nicknameOf(body.nickname);
     const password = text(body.password, 72);
     await this.rateLimit("login", ip, `${ip}:${nickname}`, 10);
-    const checked = await this.repository.transaction((tx) => tx.userByNickname(nickname));
+    const accountKey = rateKey("login", `account:${nickname}`);
+    const { checked, failed } = await this.repository.transaction(async (tx) => ({
+      checked: await tx.userByNickname(nickname),
+      failed: await tx.attempts(accountKey, this.clock()),
+    }), "snapshot");
+    if (failed >= loginFailureLimit) fail(429, "RATE_LIMITED");
+    if (failed >= 12) await delay(50 * (failed - 11));
     if (!(await verifyPassword(password, checked?.passwordHash ?? dummyHash)) || !checked) {
+      await this.repository.transaction((tx) =>
+        tx.chargeAttempt(accountKey, this.clock(), loginFailureWindow, loginFailureLimit), "committed");
       fail(401, "INVALID_CREDENTIALS");
     }
     return this.repository.transaction(async (tx) => {
+      await tx.lockUser(checked.id);
+      const now = this.clock();
       let user = await tx.userById(checked.id);
       if (!user || user.passwordHash !== checked.passwordHash || user.tokenVersion !== checked.tokenVersion ||
           (user.mustChangePassword && user.tempPasswordUsed)) fail(401, "INVALID_CREDENTIALS");
       checkStatus(user);
       if (user.role === "ADMIN" && !user.totpSecret) fail(403, "MFA_NOT_CONFIGURED");
+      if (user.mustChangePassword && (!user.tempPasswordExpiresAt || user.tempPasswordExpiresAt <= now)) {
+        fail(403, "TEMP_PASSWORD_EXPIRED");
+      }
       if (user.mustChangePassword) user = await tx.updateUser(user.id, { tempPasswordUsed: true });
+      if (failed > 0) await tx.clearAttempts(accountKey);
       if (previousToken) await tx.removeSession(digest(previousToken));
-      return issueSession(tx, user, this.clock(), false);
-    });
+      return issueSession(tx, user, now, false);
+    }, "committed");
   }
 
   async mfa(token: string | undefined, body: Record<string, unknown>, ip: string) {
@@ -162,7 +187,7 @@ export class AuthService {
       const { user, session } = await activeSession(tx, token, this.clock());
       if (user.role !== "ADMIN" || session.mfaVerified || !user.totpSecret) fail(403, "FORBIDDEN");
       return user.id;
-    });
+    }, "snapshot");
     await this.rateLimit("mfa", ip, id, 8);
     return this.repository.transaction(async (tx) => {
       const now = this.clock();
@@ -181,12 +206,10 @@ export class AuthService {
   }
 
   async me(token: string | undefined) {
-    return this.repository.transaction(async (tx) => {
-      const now = this.clock();
-      const { user, session } = await requireApprovedUser(tx, token, now, true);
-      await touch(tx, session, now);
-      return safeUser(user);
-    });
+    const now = this.clock();
+    const { user, session } = await this.repository.transaction((tx) => requireApprovedUser(tx, token, now, true), "snapshot");
+    if (user.role === "MEMBER") await this.touch(session, now);
+    return safeUser(user);
   }
 
   async logout(token: string | undefined) {
@@ -197,7 +220,7 @@ export class AuthService {
     const currentPassword = text(body.currentPassword, 72);
     const password = newPassword(body.password);
     const checked = await this.repository.transaction(async (tx) =>
-      (await requireApprovedUser(tx, token, this.clock(), true)).user);
+      (await requireApprovedUser(tx, token, this.clock(), true)).user, "snapshot");
     await this.rateLimit("change-password", ip, checked.id, 10);
     if (!(await verifyPassword(currentPassword, checked.passwordHash))) fail(401, "INVALID_CREDENTIALS");
     if (password === currentPassword) fail(400, "INVALID_PASSWORD");
@@ -206,7 +229,7 @@ export class AuthService {
       const now = this.clock();
       const { user, session } = await requireApprovedUser(tx, token, now, true);
       if (user.passwordHash !== checked.passwordHash) fail(401, "INVALID_CREDENTIALS");
-      await tx.updateUser(user.id, { passwordHash, mustChangePassword: false, tempPasswordUsed: false });
+      await tx.updateUser(user.id, { passwordHash, mustChangePassword: false, tempPasswordUsed: false, tempPasswordExpiresAt: null });
       const updated = await invalidate(tx, user);
       await tx.addAudit({
         actorId: user.id, targetUserId: user.id, action: "PASSWORD_CHANGED", reason: "USER_REQUEST", createdAt: now,
@@ -218,13 +241,12 @@ export class AuthService {
   async overview(token: string | undefined) {
     return this.repository.transaction(async (tx) => {
       const now = this.clock();
-      const { session } = await requireAdminMfa(tx, token, now);
-      await touch(tx, session, now);
+      await requireAdminMfa(tx, token, now);
       const members = (await tx.members()).map(safeUser);
       const audit = (await tx.recentAudit()).map(({ id, actorId, targetUserId, action, reason, createdAt }) =>
         ({ id, actorId, targetUserId, action, reason, createdAt: createdAt.toISOString() }));
       return { members, audit };
-    });
+    }, "snapshot");
   }
 
   async manage(token: string | undefined, targetId: string, action: AdminAction, body: Record<string, unknown>) {
@@ -241,7 +263,7 @@ export class AuthService {
       await this.repository.transaction(async (tx) => {
         const { target } = await context(tx, this.clock());
         checkStatus(target);
-      });
+      }, "snapshot");
       temporaryPassword = randomCredential();
       passwordHash = await hashPassword(temporaryPassword);
     }
@@ -271,7 +293,10 @@ export class AuthService {
           break;
         case "temp-password":
           checkStatus(target);
-          await tx.updateUser(target.id, { passwordHash, mustChangePassword: true, tempPasswordUsed: false });
+          await tx.updateUser(target.id, {
+            passwordHash, mustChangePassword: true, tempPasswordUsed: false,
+            tempPasswordExpiresAt: new Date(now.getTime() + 30 * 60_000),
+          });
           await invalidate(tx, target);
           reason = "ACCOUNT_RECOVERY";
           break;

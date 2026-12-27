@@ -50,7 +50,9 @@ $env:MOCK_MODE="true"; npm run dev
 Mock 모드는 PostgreSQL 없이 데모 계정과 초대 코드를 제공합니다. 실제 데이터 어댑터를 개발 환경에서 검증하려면 로컬 PostgreSQL을 준비하고 `.env`에 개발용 `DATABASE_URL`을 설정하세요. Prisma 7은 `prisma.config.ts`에서 `DATABASE_URL`과 시드 명령을 읽습니다.
 
 ```powershell
-$env:NODE_ENV="development"; $env:MOCK_MODE="false"; npx prisma migrate deploy; npx prisma db seed; npm run dev
+$env:NODE_ENV="development"; $env:MOCK_MODE="false"; npx prisma migrate deploy
+$env:ALLOW_DEV_SEED="true"; npx prisma db seed; Remove-Item Env:ALLOW_DEV_SEED
+npm run dev
 ```
 
 ### 테스트 및 검증 명령 (PowerShell)
@@ -58,6 +60,12 @@ $env:NODE_ENV="development"; $env:MOCK_MODE="false"; npx prisma migrate deploy; 
 ```powershell
 cd D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange; $env:MOCK_MODE="true"; npm run lint; npm run typecheck; npm test
 npm audit; npx prisma validate; npm run build
+```
+
+PostgreSQL 17 동시성 검증에는 매번 새 로컬 테스트 DB를 사용합니다(테스트가 데모 회원을 정지시킵니다). 위의 로컬 마이그레이션·시드와 빌드를 실행한 후 테스트 DB URL, `MOCK_MODE="false"`, 실제 테스트용 `SESSION_SECRET`, `APP_URL="http://127.0.0.1:3003"`로 `npm run start -- --port 3003`을 실행합니다. 두 번째 PowerShell에서 같은 테스트 DB URL을 설정하고 다음을 실행합니다.
+
+```powershell
+$env:ALLOW_DEV_SEED="true"; $env:NZKR_LIVE_TEST_ORIGIN="http://127.0.0.1:3003"; npm test -- src/lib/auth/live-postgres.test.ts
 ```
 
 ---
@@ -128,7 +136,7 @@ SMTP_PASS="REPLACE_WITH_SMTP_PASS"
 
 ### 5.2 배포 절차 (순서대로 실행)
 
-운영에서는 데모 시드를 실행할 수 없습니다. 첫 관리자와 초대 코드는 제한된 권한의 DB 운영자가 별도로 준비해야 합니다. 실제 비밀번호·TOTP 키와 초대 코드 원문은 저장소나 로그에 남기지 마세요. 관리자 행에는 bcrypt(cost 12+) 비밀번호 해시, 승인 상태, `ADMIN` 역할과 인증 앱에 설정한 TOTP 키(16진수)를 등록합니다. 초대 코드의 원문은 128비트 이상의 난수로 만들고 DB에는 SHA-256 해시만 저장합니다. `APP_URL`은 외부 HTTPS 주소로 설정하며, Nginx가 클라이언트의 `X-Real-IP`를 실제 클라이언트 IP로 덮어써야 합니다.
+운영에서는 데모 시드를 실행할 수 없습니다. 첫 관리자와 초대 코드는 제한된 권한의 DB 운영자가 별도로 준비해야 합니다. 실제 비밀번호·TOTP 키와 초대 코드 원문은 저장소나 로그에 남기지 마세요. 관리자 행에는 bcrypt(cost 12+) 비밀번호 해시, 승인 상태, `ADMIN` 역할과 인증 앱에 설정한 TOTP 키(16진수)를 등록합니다. TOTP 키는 DB 평문이므로 DB 및 백업 접근을 제한합니다. 초대 코드의 원문은 128비트 이상의 난수로 만들고 DB에는 SHA-256 해시만 저장합니다. `APP_URL`은 외부 HTTPS 주소로 설정하며, Nginx가 클라이언트의 `X-Real-IP`를 실제 클라이언트 IP로 덮어써야 합니다.
 
 1. **코드 배치 및 환경변수 설정**
    ```bash
@@ -143,7 +151,7 @@ SMTP_PASS="REPLACE_WITH_SMTP_PASS"
    cd /home/ubuntu/NZ-kr-exchange
    npm ci
    npx prisma migrate deploy
-   # 주의: 운영 DB에서는 개발용 prisma db seed를 실행하지 않음 (NODE_ENV=production에서 차단)
+   # 운영 DB에서는 prisma db seed를 실행하지 않음 (개발·테스트, 별도 opt-in, 로컬 DB만 허용)
    npm run build
    ```
 3. **pm2 등록 및 기동**

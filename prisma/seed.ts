@@ -1,10 +1,9 @@
 import "dotenv/config";
 import { createAuthDatabase } from "../src/lib/auth/database";
 import { demoData } from "../src/lib/auth/demo";
+import { validateDevelopmentSeed } from "./seed-guard";
 
-if (process.env.NODE_ENV === "production") {
-  throw new Error("Database seeding is disabled in production.");
-}
+validateDevelopmentSeed(process.env);
 
 async function seed() {
   const db = createAuthDatabase();

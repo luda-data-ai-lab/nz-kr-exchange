@@ -75,7 +75,9 @@ export async function authRoute(request: NextRequest, work: () => Promise<NextRe
     return await work();
   } catch (error) {
     if (error instanceof AuthError) return json({ error: error.code }, error.status);
-    console.error("Authentication request failed; details suppressed.");
+    const code = error instanceof Error && "code" in error && /^P[0-9]{4}$/.test(String(error.code))
+      ? String(error.code) : undefined;
+    console.error("Authentication request failed; details suppressed.", code ?? "");
     return json({ error: "INTERNAL_ERROR" }, 500);
   }
 }

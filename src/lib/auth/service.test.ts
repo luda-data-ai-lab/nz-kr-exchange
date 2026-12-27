@@ -89,6 +89,23 @@ describe("closed signup and approval", () => {
 });
 
 describe("session and administrator security", () => {
+  it("backs off distributed login failures and resets the account window after success", async () => {
+    const { service, advance } = fixture();
+    const nickname = "admin_james";
+    const attempt = (ip: number, password = "incorrect") =>
+      service.login({ nickname, password }, `192.0.2.${ip}`);
+    for (let ip = 1; ip <= 25; ip++) {
+      await expect(attempt(ip)).rejects.toMatchObject({
+        code: ip <= 20 ? "INVALID_CREDENTIALS" : "RATE_LIMITED",
+      });
+    }
+    advance(60_000);
+    await expect(attempt(26)).rejects.toMatchObject({ code: "INVALID_CREDENTIALS" });
+    await expect(attempt(27, demoPassword)).resolves.toMatchObject({ mfaRequired: true });
+    const account = await service.login({ nickname, password: demoPassword }, "192.0.2.28");
+    expect(account.mfaRequired).toBe(true);
+  }, 20_000);
+
   it.each(["kiwi_mia", "admin_james"])("limits failed logins for %s without locking out another IP", async (nickname) => {
     const { service } = fixture();
     const firstIp = "192.0.2.1";
@@ -182,5 +199,29 @@ describe("session and administrator security", () => {
     const fresh = (await login("kiwi_mia")).token;
     await service.logout(fresh);
     await expect(service.me(fresh)).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("stops accepting an unused temporary password at 30 minutes", async () => {
+    const { admin, service, login, advance } = fixture();
+    const { temporaryPassword } = await service.manage((await admin()).token, "demo-1", "temp-password", {});
+    if (!temporaryPassword) throw new Error("Expected a temporary password.");
+    advance(30 * 60_000);
+    await expect(login("kiwi_mia", temporaryPassword)).rejects.toMatchObject({
+      status: 403, code: "TEMP_PASSWORD_EXPIRED",
+    });
+  });
+
+  it("refreshes member activity at most once per minute", async () => {
+    const { login, service, repository, advance } = fixture();
+    const { token } = await login("kiwi_mia");
+    const activity = async () => (await repository.transaction((tx) => tx.sessionByHash(digest(token))))?.lastActiveAt.getTime();
+    const first = await activity();
+    if (first === undefined) throw new Error("Expected an active session.");
+    advance(59_999);
+    await service.me(token);
+    expect(await activity()).toBe(first);
+    advance(1);
+    await service.me(token);
+    expect(await activity()).toBe(first + 60_000);
   });
 });

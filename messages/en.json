@@ -50,7 +50,7 @@
     "revokeOwnSessions": "End all of my administrator sessions",
     "guardianConsent": "I confirm that I verified legal guardian consent, including the requirement for children under 14.",
     "saved": "Action recorded.",
-    "tempPasswordHelp": "Shown only here. Give this password privately to the member; it can only be used for one login.",
+    "tempPasswordHelp": "Shown only here. Give this password privately to the member. It can be used once within 30 minutes.",
     "dismiss": "Hide password",
     "avatars": {
       "kiwi": "Kiwi",
@@ -74,7 +74,8 @@
       "INVALID_PASSWORD": "Choose a different password with at least 12 characters and no more than 72 UTF-8 bytes.",
       "NICKNAME_UNAVAILABLE": "This nickname is unavailable.",
       "INVALID_INVITE": "This invite code is invalid or no longer available.",
-      "INVALID_CREDENTIALS": "The nickname or password is incorrect.",
+    "INVALID_CREDENTIALS": "The nickname or password is incorrect.",
+    "TEMP_PASSWORD_EXPIRED": "Your temporary password has expired. Ask an administrator for another one.",
       "INVALID_TOTP": "The authenticator code is invalid or already used.",
       "MFA_REQUIRED": "Complete administrator verification first.",
       "MFA_NOT_CONFIGURED": "Administrator verification has not been configured.",

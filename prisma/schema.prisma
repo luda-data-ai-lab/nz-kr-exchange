@@ -28,6 +28,7 @@ model User {
   tokenVersion          Int           @default(0)
   mustChangePassword    Boolean       @default(false)
   tempPasswordUsed      Boolean       @default(false)
+  tempPasswordExpiresAt DateTime?
   totpSecret            String?
   lastTotpStep          Int?
   inviteCodeId          String?

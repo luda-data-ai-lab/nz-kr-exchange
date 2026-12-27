@@ -26,7 +26,7 @@ export async function demoData() {
     id: `demo-${index}`, nickname, avatarPreset, passwordHash,
     role: index === 0 ? "ADMIN" as const : "MEMBER" as const,
     status: index === 5 ? "PENDING" as const : "APPROVED" as const,
-    tokenVersion: 0, mustChangePassword: false, tempPasswordUsed: false,
+    tokenVersion: 0, mustChangePassword: false, tempPasswordUsed: false, tempPasswordExpiresAt: null,
     totpSecret: index === 0 ? demoTotpSecret : null, lastTotpStep: null,
     inviteCodeId: index === 0 ? null : inviteCode.id,
     approvedAt: index === 5 ? null : now, approvedById: index === 5 ? null : "demo-0",

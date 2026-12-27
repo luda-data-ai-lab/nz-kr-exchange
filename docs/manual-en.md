@@ -8,7 +8,7 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 1. Select **Sign up**, enter the invite code you received privately, choose a nickname and a preset avatar, and create a password. Do not put real names or contact details in your nickname.
 2. Wait for an administrator to tell you the application is approved. Do not apply again while waiting or after rejection; speak with the administrator if you need help.
 3. Select **Log in** and enter your nickname and password. Use **Log out** in the header when you are done, especially on a shared device.
-4. If you forget your password, contact the administrator privately. No email or phone number is collected for recovery. Log in once with the temporary password and immediately set a new password. If you leave before completing the change, ask for another temporary password.
+4. If you forget your password, contact the administrator privately. No email or phone number is collected for recovery. Log in once within 30 minutes of issuance and immediately set a new password. If it expires or you leave before finishing, ask for another temporary password.
 
 ## Administration
 
