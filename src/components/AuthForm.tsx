@@ -63,7 +63,7 @@ export function AuthForm({ mode, demo }: { mode: "login" | "signup" | "pending" 
             <Link className="font-semibold text-teal-800 underline" href="/login">{t.login}</Link>
           </>
         ) : (
-          <form key={mfa ? "mfa" : mode} className="mt-4 grid gap-4" onSubmit={submit}>
+          <form key={mfa ? "mfa" : mode} method="post" className="mt-4 grid gap-4" onSubmit={submit}>
             {mfa ? (
               <label className="grid gap-1">{t.code}
                 <input className={inputClass} name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required />
