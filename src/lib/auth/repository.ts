@@ -27,6 +27,7 @@ export interface AuthTransaction {
   addAudit(audit: NewAudit): Promise<void>;
   recentAudit(): Promise<AuditLog[]>;
   chargeAttempt(key: string, now: Date, windowMs: number, limit: number): Promise<boolean>;
+  reserveAttempt(key: string, now: Date, windowMs: number, limit: number): Promise<number | null>;
   attempts(key: string, now: Date): Promise<number>;
   clearAttempts(key: string): Promise<void>;
 }
@@ -34,9 +35,22 @@ export interface AuthTransaction {
 export interface AuthRepository {
   transaction<T>(work: (tx: AuthTransaction) => Promise<T>, isolation?: "snapshot" | "committed"): Promise<T>;
   touchSession(id: string, now: Date, cutoff: Date): Promise<void>;
+  pruneExpiredAttempts(now: Date): Promise<void>;
 }
 
 function prismaTransaction(db: Prisma.TransactionClient): AuthTransaction {
+  async function reserveAttempt(key: string, now: Date, windowMs: number, limit: number) {
+    const expiresAt = new Date(now.getTime() + windowMs);
+    await db.authRateLimit.createMany({ data: { key, count: 0, expiresAt }, skipDuplicates: true });
+    const reset = await db.authRateLimit.updateMany({
+      where: { key, expiresAt: { lte: now } }, data: { count: 1, expiresAt },
+    });
+    if (reset.count) return 1;
+    const [charged] = await db.authRateLimit.updateManyAndReturn({
+      where: { key, count: { lt: limit } }, data: { count: { increment: 1 } }, select: { count: true },
+    });
+    return charged?.count ?? null;
+  }
   return {
     userByNickname: (nickname) => db.user.findUnique({ where: { nickname } }),
     userById: (id) => db.user.findUnique({ where: { id } }),
@@ -66,17 +80,9 @@ function prismaTransaction(db: Prisma.TransactionClient): AuthTransaction {
     },
     recentAudit: () => db.auditLog.findMany({ take: 50, orderBy: { createdAt: "desc" } }),
     async chargeAttempt(key, now, windowMs, limit) {
-      const expiresAt = new Date(now.getTime() + windowMs);
-      await db.authRateLimit.createMany({ data: { key, count: 0, expiresAt }, skipDuplicates: true });
-      const reset = await db.authRateLimit.updateMany({
-        where: { key, expiresAt: { lte: now } }, data: { count: 1, expiresAt },
-      });
-      if (reset.count) return true;
-      const charged = await db.authRateLimit.updateMany({
-        where: { key, count: { lt: limit } }, data: { count: { increment: 1 } },
-      });
-      return charged.count === 1;
+      return (await reserveAttempt(key, now, windowMs, limit)) !== null;
     },
+    reserveAttempt,
     async attempts(key, now) {
       const rate = await db.authRateLimit.findUnique({ where: { key } });
       return rate && rate.expiresAt > now ? rate.count : 0;
@@ -99,6 +105,7 @@ export function retryableAuthConflict(error: unknown): boolean {
 
 export class PrismaAuthRepository implements AuthRepository {
   private readonly db = createAuthDatabase();
+  private nextRatePrune = 0;
 
   async transaction<T>(work: (tx: AuthTransaction) => Promise<T>, isolation?: "snapshot" | "committed"): Promise<T> {
     for (let attempt = 0; ; attempt += 1) {
@@ -119,6 +126,12 @@ export class PrismaAuthRepository implements AuthRepository {
   async touchSession(id: string, lastActiveAt: Date, cutoff: Date) {
     await this.db.session.updateMany({ where: { id, lastActiveAt: { lte: cutoff } }, data: { lastActiveAt } });
   }
+
+  async pruneExpiredAttempts(now: Date) {
+    if (now.getTime() < this.nextRatePrune) return;
+    this.nextRatePrune = now.getTime() + 60_000;
+    await this.db.authRateLimit.deleteMany({ where: { expiresAt: { lte: now } } });
+  }
 }
 
 type MockState = {
@@ -133,6 +146,15 @@ function mockTransaction(state: MockState): AuthTransaction {
   const recent = <T extends { createdAt: Date }>(records: T[]) =>
     records.toReversed().sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
+  function reserveAttempt(key: string, now: Date, windowMs: number, limit: number) {
+    const previous = state.rates.get(key);
+    if (!previous || previous.expiresAt <= now) {
+      state.rates.set(key, { count: 1, expiresAt: new Date(now.getTime() + windowMs) });
+      return 1;
+    }
+    if (previous.count >= limit) return null;
+    return ++previous.count;
+  }
   return {
     async userByNickname(nickname) { return state.users.find((user) => user.nickname === nickname) ?? null; },
     async userById(id) { return state.users.find((user) => user.id === id) ?? null; },
@@ -173,16 +195,9 @@ function mockTransaction(state: MockState): AuthTransaction {
     },
     async recentAudit() { return recent(state.audit).slice(0, 50); },
     async chargeAttempt(key, now, windowMs, limit) {
-      for (const [key, value] of state.rates) if (value.expiresAt <= now) state.rates.delete(key);
-      const previous = state.rates.get(key);
-      if (previous) {
-        if (previous.count >= limit) return false;
-        previous.count += 1;
-      } else {
-        state.rates.set(key, { count: 1, expiresAt: new Date(now.getTime() + windowMs) });
-      }
-      return true;
+      return reserveAttempt(key, now, windowMs, limit) !== null;
     },
+    async reserveAttempt(key, now, windowMs, limit) { return reserveAttempt(key, now, windowMs, limit); },
     async attempts(key, now) {
       const rate = state.rates.get(key);
       return rate && rate.expiresAt > now ? rate.count : 0;
@@ -205,6 +220,15 @@ export class MockAuthRepository implements AuthRepository {
     const result = this.queue.then(async () => {
       const session = (await this.state).sessions.find((session) => session.id === id);
       if (session && session.lastActiveAt <= cutoff) session.lastActiveAt = now;
+    });
+    this.queue = result.then(() => undefined, () => undefined);
+    await result;
+  }
+
+  async pruneExpiredAttempts(now: Date) {
+    const result = this.queue.then(async () => {
+      const { rates } = await this.state;
+      for (const [key, rate] of rates) if (rate.expiresAt <= now) rates.delete(key);
     });
     this.queue = result.then(() => undefined, () => undefined);
     await result;

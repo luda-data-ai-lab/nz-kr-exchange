@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { digest } from "./credentials";
 import { demoData, demoInvite, demoPassword, demoTotpSecret } from "./demo";
@@ -90,21 +91,33 @@ describe("closed signup and approval", () => {
 
 describe("session and administrator security", () => {
   it("backs off distributed login failures and resets the account window after success", async () => {
-    const { service, advance } = fixture();
+    const { service, advance, repository } = fixture();
     const nickname = "admin_james";
     const attempt = (ip: number, password = "incorrect") =>
       service.login({ nickname, password }, `192.0.2.${ip}`);
-    for (let ip = 1; ip <= 25; ip++) {
-      await expect(attempt(ip)).rejects.toMatchObject({
-        code: ip <= 20 ? "INVALID_CREDENTIALS" : "RATE_LIMITED",
-      });
-    }
-    advance(60_000);
-    await expect(attempt(26)).rejects.toMatchObject({ code: "INVALID_CREDENTIALS" });
-    await expect(attempt(27, demoPassword)).resolves.toMatchObject({ mfaRequired: true });
-    const account = await service.login({ nickname, password: demoPassword }, "192.0.2.28");
-    expect(account.mfaRequired).toBe(true);
+    const results = await Promise.allSettled(Array.from({ length: 60 }, (_, i) => attempt(i + 1)));
+    const errors = results.map((result) => result.status === "rejected" && result.reason.code);
+    expect(errors.filter((code) => code === "INVALID_CREDENTIALS")).toHaveLength(20);
+    expect(errors.filter((code) => code === "RATE_LIMITED")).toHaveLength(40);
+    await expect(attempt(61, demoPassword)).rejects.toMatchObject({ code: "RATE_LIMITED" });
+    advance(2_000);
+    await expect(attempt(61, demoPassword)).resolves.toMatchObject({ mfaRequired: true });
+    const accountKey = createHmac("sha256", process.env.SESSION_SECRET ?? "mock-rate-key")
+      .update(`login:account:${nickname}`).digest("hex");
+    expect(await repository.transaction((tx) => tx.attempts(accountKey, new Date(0)))).toBe(0);
   }, 20_000);
+
+  it("does not create a nickname bucket when the IP is already blocked", async () => {
+    const { service, repository, ip } = fixture();
+    const key = (kind: string) => createHmac("sha256", process.env.SESSION_SECRET ?? "mock-rate-key")
+      .update(`login:${kind}`).digest("hex");
+    await repository.transaction(async (tx) => {
+      for (let i = 0; i < 40; i++) await tx.chargeAttempt(key(`ip:${ip}`), new Date(), 900_000, 40);
+    });
+    await expect(service.login({ nickname: "kiwi_mia", password: demoPassword }, ip))
+      .rejects.toMatchObject({ code: "RATE_LIMITED" });
+    expect(await repository.transaction((tx) => tx.attempts(key(`id:${ip}:kiwi_mia`), new Date(0)))).toBe(0);
+  });
 
   it.each(["kiwi_mia", "admin_james"])("limits failed logins for %s without locking out another IP", async (nickname) => {
     const { service } = fixture();
@@ -209,6 +222,17 @@ describe("session and administrator security", () => {
     await expect(login("kiwi_mia", temporaryPassword)).rejects.toMatchObject({
       status: 403, code: "TEMP_PASSWORD_EXPIRED",
     });
+  });
+
+  it("rejects password changes after the temporary password expires even after login", async () => {
+    const { admin, service, login, advance, ip } = fixture();
+    const { temporaryPassword } = await service.manage((await admin()).token, "demo-1", "temp-password", {});
+    if (!temporaryPassword) throw new Error("Expected a temporary password.");
+    const { token } = await login("kiwi_mia", temporaryPassword);
+    advance(30 * 60_000);
+    await expect(service.changePassword(token, {
+      currentPassword: temporaryPassword, password: "new-strong-password",
+    }, ip)).rejects.toMatchObject({ status: 403, code: "TEMP_PASSWORD_EXPIRED" });
   });
 
   it("refreshes member activity at most once per minute", async () => {

@@ -11,6 +11,7 @@ const day = 24 * hour;
 const activityInterval = 60_000;
 const loginFailureWindow = 60_000;
 const loginFailureLimit = 20;
+const loginBackoffWindow = 2_000;
 const dummyHash = "$2b$12$KvAGYBfoMvQkhN7qcLzcqeuV9HWRj2HYGXZIJetlaQYTh5gsg39hy";
 
 export class AuthError extends Error {
@@ -47,6 +48,12 @@ function safeUser(user: User): SafeUser {
 
 function checkStatus(user: User) {
   if (user.status !== "APPROVED") fail(403, `ACCOUNT_${user.status}`);
+}
+
+function checkTempPasswordExpiry(user: User, now: Date) {
+  if (user.mustChangePassword && (!user.tempPasswordExpiresAt || user.tempPasswordExpiresAt <= now)) {
+    fail(403, "TEMP_PASSWORD_EXPIRED");
+  }
 }
 
 async function issueSession(tx: AuthTransaction, user: User, now: Date, mfaVerified: boolean) {
@@ -110,10 +117,10 @@ export class AuthService {
 
   private async rateLimit(action: string, ip: string, identifier: string, limit: number) {
     const now = this.clock();
+    await this.repository.pruneExpiredAttempts(now);
     const allowed = await this.repository.transaction(async (tx) => {
       const ipAllowed = await tx.chargeAttempt(rateKey(action, `ip:${ip}`), now, 15 * 60_000, limit * 4);
-      const idAllowed = await tx.chargeAttempt(rateKey(action, `id:${identifier}`), now, 15 * 60_000, limit);
-      return ipAllowed && idAllowed;
+      return ipAllowed && await tx.chargeAttempt(rateKey(action, `id:${identifier}`), now, 15 * 60_000, limit);
     }, "committed");
     if (!allowed) fail(429, "RATE_LIMITED");
   }
@@ -152,15 +159,18 @@ export class AuthService {
     const password = text(body.password, 72);
     await this.rateLimit("login", ip, `${ip}:${nickname}`, 10);
     const accountKey = rateKey("login", `account:${nickname}`);
-    const { checked, failed } = await this.repository.transaction(async (tx) => ({
-      checked: await tx.userByNickname(nickname),
-      failed: await tx.attempts(accountKey, this.clock()),
-    }), "snapshot");
-    if (failed >= loginFailureLimit) fail(429, "RATE_LIMITED");
-    if (failed >= 12) await delay(50 * (failed - 11));
+    const backoffKey = rateKey("login", `backoff:${nickname}`);
+    const attempt = await this.repository.transaction(async (tx) => {
+      const now = this.clock();
+      const reserved = await tx.reserveAttempt(accountKey, now, loginFailureWindow, loginFailureLimit);
+      if (reserved === loginFailureLimit) await tx.chargeAttempt(backoffKey, now, loginBackoffWindow, 1);
+      if (reserved !== null) return reserved;
+      return await tx.chargeAttempt(backoffKey, now, loginBackoffWindow, 1) ? loginFailureLimit + 1 : null;
+    }, "committed");
+    if (attempt === null) fail(429, "RATE_LIMITED");
+    if (attempt > 12) await delay(50 * (attempt - 12));
+    const checked = await this.repository.transaction((tx) => tx.userByNickname(nickname), "snapshot");
     if (!(await verifyPassword(password, checked?.passwordHash ?? dummyHash)) || !checked) {
-      await this.repository.transaction((tx) =>
-        tx.chargeAttempt(accountKey, this.clock(), loginFailureWindow, loginFailureLimit), "committed");
       fail(401, "INVALID_CREDENTIALS");
     }
     return this.repository.transaction(async (tx) => {
@@ -171,11 +181,10 @@ export class AuthService {
           (user.mustChangePassword && user.tempPasswordUsed)) fail(401, "INVALID_CREDENTIALS");
       checkStatus(user);
       if (user.role === "ADMIN" && !user.totpSecret) fail(403, "MFA_NOT_CONFIGURED");
-      if (user.mustChangePassword && (!user.tempPasswordExpiresAt || user.tempPasswordExpiresAt <= now)) {
-        fail(403, "TEMP_PASSWORD_EXPIRED");
-      }
+      checkTempPasswordExpiry(user, now);
       if (user.mustChangePassword) user = await tx.updateUser(user.id, { tempPasswordUsed: true });
-      if (failed > 0) await tx.clearAttempts(accountKey);
+      await tx.clearAttempts(accountKey);
+      await tx.clearAttempts(backoffKey);
       if (previousToken) await tx.removeSession(digest(previousToken));
       return issueSession(tx, user, now, false);
     }, "committed");
@@ -219,8 +228,12 @@ export class AuthService {
   async changePassword(token: string | undefined, body: Record<string, unknown>, ip: string) {
     const currentPassword = text(body.currentPassword, 72);
     const password = newPassword(body.password);
-    const checked = await this.repository.transaction(async (tx) =>
-      (await requireApprovedUser(tx, token, this.clock(), true)).user, "snapshot");
+    const checked = await this.repository.transaction(async (tx) => {
+      const now = this.clock();
+      const { user } = await requireApprovedUser(tx, token, now, true);
+      checkTempPasswordExpiry(user, now);
+      return user;
+    }, "snapshot");
     await this.rateLimit("change-password", ip, checked.id, 10);
     if (!(await verifyPassword(currentPassword, checked.passwordHash))) fail(401, "INVALID_CREDENTIALS");
     if (password === currentPassword) fail(400, "INVALID_PASSWORD");
@@ -229,6 +242,7 @@ export class AuthService {
       const now = this.clock();
       const { user, session } = await requireApprovedUser(tx, token, now, true);
       if (user.passwordHash !== checked.passwordHash) fail(401, "INVALID_CREDENTIALS");
+      checkTempPasswordExpiry(user, now);
       await tx.updateUser(user.id, { passwordHash, mustChangePassword: false, tempPasswordUsed: false, tempPasswordExpiresAt: null });
       const updated = await invalidate(tx, user);
       await tx.addAudit({
@@ -268,6 +282,8 @@ export class AuthService {
       passwordHash = await hashPassword(temporaryPassword);
     }
     return this.repository.transaction(async (tx) => {
+      const { user } = await requireAdminMfa(tx, token, this.clock());
+      for (const id of [...new Set([user.id, targetId])].sort()) await tx.lockUser(id);
       const now = this.clock();
       const { admin, target } = await context(tx, now);
       let reason: string;
@@ -310,7 +326,7 @@ export class AuthService {
         reason, metadata, createdAt: now,
       });
       return temporaryPassword ? { temporaryPassword } : { ok: true };
-    });
+    }, "committed");
   }
 }
 
