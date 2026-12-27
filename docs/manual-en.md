@@ -1,11 +1,18 @@
-# NZ-KR Exchange user manual (Slice 0)
+# NZ-KR Exchange user manual (Slice 1)
 
 NZ-KR Exchange is a private language exchange community for students in New Zealand and Korea.
-Participation requires an invitation and administrator approval. This slice provides only an information page and a developer health endpoint; students cannot register or interact yet.
+The home page introduces asynchronous language practice between New Zealand (Pacific/Auckland) and Korea (Asia/Seoul). The community is designed for invite-only, administrator-approved participation. Invite-code sign-up and login are planned for Slice 2; students cannot register or interact yet.
+
+## Change language or open a manual
+
+- Select **한국어** or **English** in the header to change the app language immediately. Your browser remembers the selection.
+- Select **Manual** (or **도움말** in Korean) in the header to read the manual in the app language. You can also open **한국어 매뉴얼** (/manual/ko) or **English manual** (/manual/en) directly from the home page, header, or footer.
+- Use the language links above the manual to switch guides without changing the app language. Select **Home** to return to the landing page.
 
 ## Safety rules
 
 - Do not post or share personal details such as your real name, address, school, phone number, email, or messaging accounts.
+- When student profiles become available, use only a nickname and a preset avatar. There is no public member directory.
 - Do not share external links or move conversations to outside messaging services.
 - Tell a trusted parent or guardian if anything makes you feel unsafe. In-app reporting and blocking are not yet available.
 
@@ -21,8 +28,13 @@ $env:MOCK_MODE = 'true'
 npm run dev
 ```
 
-Open <http://localhost:3000> in your browser, or check for `status: ok` and `mode: mock` at <http://localhost:3000/api/health>. Skip the copy step if you already have a `.env`. Never commit or share real values.
+Skip the copy step if you already have a `.env`. Never commit or share real values. Once the server is running, open:
+
+- Home: <http://localhost:3000>
+- Korean manual: <http://localhost:3000/manual/ko>
+- English manual: <http://localhost:3000/manual/en>
+- Health check (look for `status: ok` and `mode: mock`): <http://localhost:3000/api/health>
 
 ## Planned features
 
-Future slices will add the in-app Korean and English manuals, invitations and approvals, conversation cards and quizzes, messaging and exchange journals, reporting, and blocking.
+Future slices will add invitations and approvals, conversation cards and quizzes, messaging and exchange journals, reporting, and blocking.
