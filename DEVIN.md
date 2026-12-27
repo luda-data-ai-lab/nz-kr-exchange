@@ -32,7 +32,7 @@
 
 James의 로컬 환경 기준입니다. 모든 명령은 PowerShell 문법(`;` 구분자, `$env:...`)을 사용합니다.
 
-Slice 1은 Node.js 22를 사용하며, PostgreSQL과 외부 서비스 키 없이 Mock 모드로 실행할 수 있습니다. 기존 `.env`가 있다면 파일 복사 단계는 건너뜁니다.
+Node.js 22.12 이상(22.x)을 사용합니다. PostgreSQL과 외부 서비스 키 없이 Mock 모드로 실행할 수 있습니다. 기존 `.env`가 있다면 파일 복사 단계는 건너뜁니다.
 
 ```powershell
 cd D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange; Copy-Item .env.example .env
@@ -47,7 +47,7 @@ $env:MOCK_MODE="true"; npm run dev
   - 영어: `http://localhost:3000/manual/en`
 - **관리자(보호자) 화면 URL (후속 슬라이스 예정)**: `http://localhost:3000/admin`
 
-Prisma 마이그레이션 및 개발 시드 데이터가 구현된 뒤에는 로컬 PostgreSQL을 준비하고 다음 명령을 사용합니다.
+Prisma 7은 `prisma.config.ts`에서 `.env`의 `DATABASE_URL`과 시드 명령을 읽습니다. Prisma 마이그레이션 및 개발 시드 데이터가 구현된 뒤에는 로컬 PostgreSQL을 준비하고 다음 명령을 사용합니다.
 
 ```powershell
 $env:MOCK_MODE="true"; npx prisma migrate dev; npx prisma db seed
@@ -57,6 +57,7 @@ $env:MOCK_MODE="true"; npx prisma migrate dev; npx prisma db seed
 
 ```powershell
 cd D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange; $env:MOCK_MODE="true"; npm run lint; npm run typecheck; npm test
+npm audit; npx prisma validate; npm run build
 ```
 
 ---

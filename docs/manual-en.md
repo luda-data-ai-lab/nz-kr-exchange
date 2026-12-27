@@ -18,7 +18,7 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 
 ## Run locally from Windows PowerShell
 
-Use Node.js 22 and npm. This slice runs in mock mode without external service keys or PostgreSQL.
+Use Node.js 22.12 or later in the 22.x release line, and npm. This slice runs in mock mode without external service keys or PostgreSQL.
 
 ```powershell
 Set-Location 'D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange'
