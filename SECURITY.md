@@ -6,24 +6,45 @@
 
 ---
 
+## 0. 구현 범위 및 배포 상태
+
+### Slice 0 구현 완료
+
+- 공개 앱 표면은 정적 비공개 커뮤니티 안내 화면(`/`)과 비인증 `GET /api/health`뿐입니다. 헬스체크는 상태·실행 모드·시각만 반환하며, Prisma에는 애플리케이션 모델이 없고 앱의 DB 쓰기도 없습니다.
+- `robots.txt`(`Disallow: /`)와 `noindex, nofollow`(메타 태그 및 `X-Robots-Tag`)는 검색엔진 지시이며 **접근 통제가 아닙니다**. `next.config.ts`는 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`를 설정합니다.
+- `.env.example`에는 시크릿 플레이스홀더만 제공하며, 운영 서버 기동 및 운영 시드 실행 차단 규칙은 7절과 같습니다.
+
+### Slice 1+ 예정
+
+- 기본 거부 방식의 초대·승인 및 인증·인가, RBAC, 세션 즉시 무효화, 관리자 MFA, 콘텐츠 안전 필터, 감사 로그는 후속 슬라이스의 요구사항이며 아직 구현되지 않았습니다.
+- 엄격한 `Content-Security-Policy`(CSP) 및 `Strict-Transport-Security`(HSTS)는 후속 보안 강화 범위이며 Slice 0에서는 적용하지 않습니다.
+
+### 배포 전 인프라 확인 항목
+
+- Ubuntu EC2의 비루트 `pm2` 실행, UFW/Security Group 포트 격리, Nginx의 TLS 1.2+ 및 HSTS/CSP 응답, PostgreSQL 루프백 바인딩은 아직 배포 검증되지 않았습니다. 배포 전에 8절의 항목을 확인합니다.
+
+---
+
 ## 1. 보안 목표 및 위협 모델 (청소년 비공개 커뮤니티 특화)
 
 본 서비스는 **뉴질랜드 학교 친구들과 한국 친구들(미성년자/청소년 포함)**이 사용하는 **완전 비공개 초대·승인제** 언어교환 플랫폼입니다. 따라서 일반 웹 보안에 더해 **아동·청소년 보호, 외부인 유입 원천 차단, 개인정보 무수집(Zero-PII-by-Design), 보호자/관리자 모니터링**을 최우선 보안 목표로 둡니다.
 
-### 위협 모델 (STRIDE + 청소년 안전)
+### 위협 모델 및 목표 방어 대책 (STRIDE + 청소년 안전)
 | 위협 영역 | 구체적 시나리오 | 핵심 방어 대책 |
 |---|---|---|
 | **외부인 침입 / 초대 코드 유출** | 초대 코드가 외부에 공유되거나 무차별 대입되어 낯선 사람이 가입 | 초대 코드 고엔트로피 난수(>= 128bit) 및 **DB 해시 저장(SHA-256)**, 횟수·만료 제한, `PENDING`/`REJECTED` 반복 신청 차단, **관리자 수동 승인 필수**, 즉시 코드 회수 |
 | **청소년 개인정보(PII) 유출** | 학생이 실명·학교명·연락처·거주지·사진을 올려 신원이 특정됨 | 실명/학교/전화번호/위치 필드 자체 미제공(닉네임+프리셋 아바타), **v1 이미지/파일 업로드 비활성화**, 연락처 패턴 자동 차단 |
 | **외부 플랫폼 유도 / 그루밍 / 피싱** | 채팅·일기에서 카톡/인스타/디스코드 ID나 외부 링크로 유도 | 서버 측 **외부 URL·전화번호·이메일·SNS/메신저 ID 차단 필터** + 관리자 자동 플래그 알림 |
 | **또래 괴롭힘 / 부적절한 언행** | 모욕, 따돌림, 부적절한 표현 게시 | 금칙어 필터, 원클릭 **신고(불변 증거 스냅샷)** + **즉시 차단**, 관리자/보호자 검토 큐 및 즉시 계정 정지 |
-| **권한 상승 / 그룹 경계 침범 (IDOR)** | 미승인 계정 또는 타 그룹 회원이 다른 그룹의 메시지·일기·관리자 API 접근 | 모든 API에서 `status === 'APPROVED'` 및 `groupMembership` 서버 측 검증, `/api/admin/*` 이중 RBAC 검증 |
+| **권한 상승 / 그룹 경계 침범 (IDOR)** | 미승인 계정 또는 타 그룹 회원이 다른 그룹의 메시지·일기·관리자 API 접근 | 모든 보호 API에서 `status === 'APPROVED'` 및 `groupMembership` 서버 측 검증, `/api/admin/*` 이중 RBAC 검증 |
 | **계정 탈취 / 세션 하이재킹** | 약한 비밀번호, 공용 기기(학교/가정) 세션 방치, CSRF/XSS | Argon2id/bcrypt 해싱, `HttpOnly`/`Secure`/`SameSite=Lax` 쿠키, 짧은 세션 만료, CSP 및 출력 이스케이프 |
 | **검색엔진 노출** | 비공개 커뮤니티 페이지가 구글 등에 인덱싱됨 | `robots.txt` 전체 차단(`Disallow: /`), `X-Robots-Tag: noindex, nofollow`, 비로그인 시 모든 내부 데이터 비공개 |
 
 ---
 
-## 2. 시스템 및 신뢰 경계 (Trust Boundaries)
+## 2. 시스템 및 신뢰 경계 (Trust Boundaries, Slice 1+ 예정)
+
+아래는 후속 기능과 운영 배포를 포함한 목표 구조이며 Slice 0의 실행 구조가 아닙니다.
 
 ```text
 [학생/보호자 브라우저 (비신뢰)]
@@ -43,13 +64,13 @@
 [PostgreSQL DB (외부 포트 차단)]
 ```
 
-- **기본 거부(Default Deny)**: 로그인하지 않았거나 `PENDING`/`REJECTED`/`SUSPENDED` 상태인 계정은 초대 신청/대기 안내 외 모든 API에서 `401/403`을 반환합니다.
+- **기본 거부(Default Deny)**: 학생·관리자 API를 도입하면 로그인하지 않았거나 `PENDING`/`REJECTED`/`SUSPENDED` 상태인 계정에 초대 신청/대기 안내 외 모든 보호 API에서 `401/403`을 반환합니다. Slice 0의 공개 헬스체크는 학생·관리자 데이터에 접근하지 않습니다.
 - **공개 탐색 기능 없음**: 전체 회원 목록, 공개 매칭, 공개 프로필 URL, 공개 검색 API를 구현하지 않습니다.
 - **관리자(`ADMIN`) vs 보호자(`GUARDIAN`) 권한 경계**: v1은 James(부모/운영자) 단일 `ADMIN` 역할로 운영합니다. 추후 다른 학부모가 참여할 경우 전체 시스템 설정·제재·타 그룹 열람 권한을 부여하지 않고, **본인이 담당하는 학생 및 해당 소속 그룹만 열람할 수 있는 읽기 전용 `GUARDIAN` 역할**로 분리해 최소 권한 원칙을 유지합니다.
 
 ---
 
-## 3. 청소년 안전 경계 및 개인정보(PII) 극소화
+## 3. 청소년 안전 경계 및 개인정보(PII) 극소화 (Slice 1+ 예정)
 
 ### 3.1 Zero-PII-by-Design (수집·표시 금지)
 - **수집하지 않는 정보**: 실명, 생년월일 상세, 학교명, 학년/반, 전화번호, 집 주소/GPS 위치, 외부 SNS 계정.
@@ -68,7 +89,7 @@
 
 ---
 
-## 4. 콘텐츠 안전 및 입력 검증
+## 4. 콘텐츠 안전 및 입력 검증 (Slice 1+ 예정)
 
 - **외부 링크 및 연락처 공유 서버 측 차단**:
   - 모든 사용자 입력(닉네임, 자기소개, 비동기 메시지, 교환일기, 댓글, 퀴즈)은 저장 전 서버 측 안전 필터를 통과합니다.
@@ -80,11 +101,12 @@
   - Prisma ORM 파라미터 바인딩만 사용(원시 SQL 금지).
   - React 기본 이스케이프 유지, `dangerouslySetInnerHTML` 금지, 마크다운 렌더링 시 HTML 태그 완전 비허용.
 - **HTTP 보안 헤더** (Nginx 및 Next.js):
-  - `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`, 엄격한 `Content-Security-Policy`.
+  - Slice 0: Next.js에서 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`를 설정합니다.
+  - Slice 1+: 운영 HTTPS에서 `Strict-Transport-Security` 및 엄격한 `Content-Security-Policy`를 적용하고 Nginx를 거친 최종 응답에서 확인합니다.
 
 ---
 
-## 5. 인증·인가 및 세션 보안
+## 5. 인증·인가 및 세션 보안 (Slice 1+ 예정)
 
 - **비밀번호**: `Argon2id`(또는 `bcrypt`, cost >= 12) 해싱.
 - **세션 쿠키 및 즉시 무효화**:
@@ -98,7 +120,7 @@
 
 ---
 
-## 6. 모더레이션, 신고·차단 및 감사 로그
+## 6. 모더레이션, 신고·차단 및 감사 로그 (Slice 1+ 예정)
 
 - **즉시 신고**: 모든 메시지·교환일기·프로필에서 원클릭 신고 가능. 신고 시 대상 원문·작성자·시각·그룹 ID를 **불변 스냅샷**으로 저장(원본이 수정/삭제되어도 증거 유지).
 - **즉시 차단**: 학생이 상대를 차단하면 즉시 양방향으로 메시지·일기 노출이 차단되며, 관리자 모니터링 큐에 확인 알림이 생성됩니다.
@@ -113,16 +135,18 @@
 
 - `.env.example`에는 플레이스홀더만 커밋하며, 실제 값은 James가 `.env`에만 입력합니다.
 - `.env`는 `.gitignore`에 포함하고, 시크릿은 커밋·로그·채팅 어디에도 노출하지 않습니다.
-- **운영 Fail-Fast 가드레일**: `NODE_ENV=production`에서 `MOCK_MODE=true`이거나 기본 플레이스홀더 `SESSION_SECRET`이 남아 있으면 서버 기동을 즉시 중단합니다.
+- **운영 Fail-Fast 가드레일**: `next start`의 운영 서버 단계에서는 `NODE_ENV`가 `production`이 아니거나, `MOCK_MODE=true`이거나, `SESSION_SECRET`이 비어 있거나 기본 플레이스홀더이면 서버 기동을 즉시 중단합니다.
 - **시드 데이터 운영 격리**: 개발·테스트용 시드 스크립트(`prisma/seed.ts`)는 `NODE_ENV=production` 환경에서 실행을 즉시 차단해 테스트 계정·샘플 초대 코드가 운영 DB에 유입되지 않도록 격리합니다.
 
 ---
 
-## 8. 인프라 및 배포 보안 (Ubuntu EC2)
+## 8. 배포 전 인프라 확인 항목 (Ubuntu EC2)
+
+아래 항목은 배포 전에 확인할 요구사항이며 Slice 0에서 운영 환경에 적용하거나 검증한 설정이 아닙니다.
 
 - **최소 권한**: `pm2` 앱은 비루트 `ubuntu` 계정으로 실행.
 - **네트워크 격리**: UFW/Security Group에서 `22`(SSH), `80`(HTTPS 리다이렉트), `443`(HTTPS)만 개방. Node(`3000`) 및 PostgreSQL(`5432`)은 `127.0.0.1` 바인딩.
-- **TLS**: `certbot` 자동 갱신, TLS 1.2 이상만 허용.
+- **TLS 및 보안 헤더**: `certbot` 자동 갱신, Nginx에서 TLS 1.2 이상만 허용. 운영 HTTPS 응답에 예정된 HSTS 및 엄격한 CSP가 적용되는지 확인.
 - **Nginx 변경 안전**: 수정 전 현재 설정(`sudo nginx -T`) 확인 및 `sudo nginx -t` 검증 후 리로드.
 
 ---
@@ -130,11 +154,11 @@
 ## 9. 보안 검증 체크리스트 및 테스트
 
 - **PR별 필수 점검**:
-  - 모든 새 API가 `APPROVED` 상태 + 소속 `groupId` + 차단 관계를 서버에서 검증하는가?
+  - 학생·관리자 기능을 제공하는 새 보호 API가 `APPROVED` 상태 + 소속 `groupId` + 차단 관계를 서버에서 검증하는가?
   - 학생 입력 필드가 외부 링크·연락처·금칙어 필터를 거치는가?
   - 응답 DTO에 PII(`email`, `passwordHash`, 내부 메모)가 포함되지 않는가?
   - 파일 업로드 비활성화(`ENABLE_FILE_UPLOADS="false"`)가 유지되는가?
-- **자동화 테스트**:
+- **후속 기능 자동화 테스트**:
   - 비로그인 / `PENDING` / `SUSPENDED` / 타 그룹 사용자의 접근 `401/403` 회귀 테스트.
   - 외부 URL·전화번호·이메일·SNS ID 차단 필터 단위 테스트(공백/치환 우회 포함).
   - 차단 후 상호 노출·전송 거부 테스트 및 관리자 감사 로그 기록 테스트.

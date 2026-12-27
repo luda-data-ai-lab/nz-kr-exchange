@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest";
+import {
+  PHASE_DEVELOPMENT_SERVER,
+  PHASE_PRODUCTION_BUILD,
+  PHASE_PRODUCTION_SERVER,
+} from "next/constants";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import config from "../../next.config";
 import { getMode, validateProductionEnvironment } from "./env";
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("getMode", () => {
   it.each(["development", "test", undefined])("defaults to mock for %s", (NODE_ENV) => {
@@ -38,9 +46,31 @@ describe("validateProductionEnvironment", () => {
       NODE_ENV, MOCK_MODE: "false", SESSION_SECRET: "test-only-value",
     })).not.toThrow();
   });
+});
+
+describe("Next.js production startup", () => {
+  it.each(["development", undefined])("rejects NODE_ENV=%s in the production server phase", (nodeEnv) => {
+    vi.stubEnv("NODE_ENV", nodeEnv);
+    vi.stubEnv("MOCK_MODE", "true");
+    vi.stubEnv("SESSION_SECRET", "REPLACE_WITH_32_CHAR_RANDOM_SECRET");
+
+    expect(() => config(PHASE_PRODUCTION_SERVER))
+      .toThrow("Production server requires NODE_ENV=production.");
+  });
 
   it("allows mock development without a configured secret", () => {
-    expect(() => validateProductionEnvironment({ NODE_ENV: "development", MOCK_MODE: "true" }))
-      .not.toThrow();
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("MOCK_MODE", "true");
+    vi.stubEnv("SESSION_SECRET", undefined);
+
+    expect(() => config(PHASE_DEVELOPMENT_SERVER)).not.toThrow();
+  });
+
+  it("allows mock CI builds without a configured secret", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("MOCK_MODE", "true");
+    vi.stubEnv("SESSION_SECRET", undefined);
+
+    expect(() => config(PHASE_PRODUCTION_BUILD)).not.toThrow();
   });
 });

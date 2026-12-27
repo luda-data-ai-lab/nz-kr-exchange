@@ -17,7 +17,9 @@ export function getMode(env: AppEnvironment = process.env): "mock" | "live" {
 }
 
 export function validateProductionEnvironment(env: AppEnvironment): void {
-  if (env.NODE_ENV !== "production") return;
+  if (env.NODE_ENV !== "production") {
+    throw new Error("Production server requires NODE_ENV=production.");
+  }
 
   if (getMode(env) === "mock") {
     throw new Error("MOCK_MODE must not be enabled in production.");
