@@ -115,14 +115,14 @@ export class AuthService {
     const inviteHash = digest(text(body.inviteCode, 256).trim());
     await this.rateLimit("signup", ip, nickname, 5);
     const checkInvite = async (tx: AuthTransaction, now: Date) => {
+      const invite = await tx.inviteByHash(inviteHash);
+      if (!invite || invite.revokedAt || invite.expiresAt <= now || invite.usedCount >= invite.maxUses) {
+        fail(400, "INVALID_INVITE");
+      }
       const existing = await tx.userByNickname(nickname);
       if (existing) {
         if (existing.status === "PENDING" || existing.status === "REJECTED") checkStatus(existing);
         fail(409, "NICKNAME_UNAVAILABLE");
-      }
-      const invite = await tx.inviteByHash(inviteHash);
-      if (!invite || invite.revokedAt || invite.expiresAt <= now || invite.usedCount >= invite.maxUses) {
-        fail(400, "INVALID_INVITE");
       }
       return invite;
     };

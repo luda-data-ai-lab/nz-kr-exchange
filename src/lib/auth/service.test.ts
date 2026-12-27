@@ -47,6 +47,14 @@ describe("closed signup and approval", () => {
     await expect(fixture(invite).signup()).rejects.toMatchObject({ code: "INVALID_INVITE" });
   });
 
+  it("returns invalid invite without disclosing pending, rejected, or approved nicknames", async () => {
+    const { signup, repository } = fixture();
+    await expect(signup("pending_hana", "invalid")).rejects.toMatchObject({ code: "INVALID_INVITE" });
+    await repository.transaction((tx) => tx.updateUser("demo-5", { status: "REJECTED" }));
+    await expect(signup("pending_hana", "invalid")).rejects.toMatchObject({ code: "INVALID_INVITE" });
+    await expect(signup("kiwi_mia", "invalid")).rejects.toMatchObject({ code: "INVALID_INVITE" });
+  });
+
   it("blocks repeated pending and rejected applications, and rate-limits by identifier", async () => {
     const { signup, login, admin, service } = fixture();
     for (let i = 0; i < 5; i++) {
