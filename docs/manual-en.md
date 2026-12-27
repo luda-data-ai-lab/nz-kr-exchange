@@ -14,7 +14,7 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 
 - After logging in, select **My profile** (/profile) in the header. Choose a preset avatar, your time zone (New Zealand or Korea), your first language, the language you are learning (it must be the other one), your level in it and, optionally, interests. Select **Save profile**.
 - Your nickname is your login name and cannot be changed here. There are no boxes for your real name, school, contact details or location, and there is no photo upload.
-- Only you can open your profile; other members cannot see it and there is no member directory. An administrator's audit log records that you saved it and when, not what you chose.
+- You can open only your own profile page; other members cannot see your profile and there is no member directory. An administrator (after two-step verification) can see your nickname and preset avatar on the member management screen, but only you can see your time zone, languages, level and interests. An administrator's audit log records that you saved it and when, not what you chose.
 - The same page shows the current date and time in New Zealand (Pacific/Auckland) and Korea (Asia/Seoul). Daylight saving is applied automatically: New Zealand is 4 hours ahead of Korea in the New Zealand summer and 3 hours ahead in winter. The times come from your device clock.
 - You can save up to 10 times in 15 minutes.
 
