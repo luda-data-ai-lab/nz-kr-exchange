@@ -15,6 +15,7 @@ export function clientIp(request: NextRequest) {
 
 function sameOrigin(request: NextRequest) {
   const source = request.headers.get("origin") ?? request.headers.get("referer");
+  if (request.method === "GET" && source === null) return request.headers.get("sec-fetch-site") === "same-origin";
   try {
     const origin = new URL(source ?? "").origin;
     const configured = process.env.APP_URL;
@@ -28,7 +29,7 @@ function sameOrigin(request: NextRequest) {
   }
 }
 
-export async function readBody(request: NextRequest): Promise<Record<string, unknown>> {
+export async function readBody(request: NextRequest, maxBytes = 4096): Promise<Record<string, unknown>> {
   if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
     throw new AuthError(415, "INVALID_INPUT");
   }
@@ -42,7 +43,7 @@ export async function readBody(request: NextRequest): Promise<Record<string, unk
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > 4096) {
+      if (bytes > maxBytes) {
         await reader.cancel();
         throw new AuthError(413, "INVALID_INPUT");
       }
@@ -69,9 +70,9 @@ export function sessionResponse(data: unknown, token = "", maxAge = 0) {
   return response;
 }
 
-export async function authRoute(request: NextRequest, work: () => Promise<NextResponse>) {
+export async function authRoute(request: NextRequest, work: () => Promise<NextResponse>, checkReads = false) {
   try {
-    if (request.method !== "GET" && !sameOrigin(request)) throw new AuthError(403, "INVALID_ORIGIN");
+    if ((request.method !== "GET" || checkReads) && !sameOrigin(request)) throw new AuthError(403, "INVALID_ORIGIN");
     return await work();
   } catch (error) {
     if (error instanceof AuthError) return json({ error: error.code }, error.status);
@@ -80,4 +81,8 @@ export async function authRoute(request: NextRequest, work: () => Promise<NextRe
     console.error("Authentication request failed; details suppressed.", code ?? "");
     return json({ error: "INTERNAL_ERROR" }, 500);
   }
+}
+
+export function adminRoute(request: NextRequest, work: () => Promise<NextResponse>) {
+  return authRoute(request, work, true);
 }

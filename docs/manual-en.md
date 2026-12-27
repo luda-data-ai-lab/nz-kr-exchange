@@ -1,4 +1,4 @@
-# NZ-KR Exchange user manual (Slice 2)
+# NZ-KR Exchange user manual (Slice 3)
 
 NZ-KR Exchange is a private language exchange community for students in New Zealand and Korea.
 The home page introduces asynchronous language practice between New Zealand (Pacific/Auckland) and Korea (Asia/Seoul). You can now apply with an invitation and log in after approval. Student messaging is not available yet.
@@ -12,10 +12,14 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 
 ## Administration
 
-- After logging in, enter the six-digit code from your time-based authenticator. Open **Member administration**.
+- After logging in, enter the six-digit code from your time-based authenticator. Open **Admin console** (/admin) for the overview and recent audit log.
+- Open **Members** (/admin/members) to create private groups and add or remove approved members. When you approve an application, the member joins the group named on their invite.
 - Before approving an application, verify legal guardian consent as required, including for children under 14, and tick the consent checkbox. The audit log records the administrator, target account and confirmation time; do not enter identifying information.
 - Reject pending applications or suspend an approved account. Suspension revokes existing sessions immediately. For a security incident, use **Revoke all sessions** or **End all of my administrator sessions** for your own account.
 - For recovery, select **Issue temporary password** and hand it to the member privately. It is shown only once, revokes existing sessions and allows one login. Hide it once delivered.
+- Open **Invites** (/admin/invites) to issue an invite for a group. Set a label, a maximum number of uses and the days until expiry. Copy the code before leaving; it is shown only once. Share it privately. **Revoke invite** stops new applications using that code; it does not remove existing members.
+- Open **Settings** (/admin/settings) to set the Korean and English service names, announcements and safety notices. Leave the help URL blank to hide the help link. **Pause new signups** stops new applications while leaving existing accounts and pending applications available. Turn it off and save to resume.
+- Login and signup rate limits are adjustable. Blocked keywords and the voice-clip flag are saved for future features; they do not turn on filtering or recording. File uploads remain off.
 
 ## Change language or open a manual
 
@@ -53,4 +57,4 @@ Open **Development-only demo accounts** on the login page for the sample account
 
 ## Planned features
 
-Future slices will add invite and group management, conversation cards and quizzes, messaging and exchange journals, reporting, and blocking.
+Future slices will add conversation cards and quizzes, messaging and exchange journals, reporting, and blocking.

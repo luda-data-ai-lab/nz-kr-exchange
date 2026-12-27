@@ -1,25 +1,41 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { Prisma, type AuditLog, type InviteCode, type Session, type User } from "@prisma/client";
+import { Prisma, type AppSettings, type AuditLog, type Group, type GroupMembership, type InviteCode, type Session, type User } from "@prisma/client";
 import { getMode } from "../env";
 import { createAuthDatabase } from "./database";
 import { demoData } from "./demo";
+import { defaultSettings, type AdminSettings } from "./public";
 
 type UserChanges = Partial<Pick<User, "passwordHash" | "status" | "tokenVersion" | "mustChangePassword" |
   "tempPasswordUsed" | "tempPasswordExpiresAt" | "lastTotpStep" | "approvedById" | "approvedAt">>;
 type NewUser = Pick<User, "nickname" | "avatarPreset" | "passwordHash" | "inviteCodeId">;
 type NewSession = Omit<Session, "id">;
 type NewAudit = Omit<AuditLog, "id" | "metadata"> & { metadata?: Prisma.InputJsonObject };
+type NewInvite = Omit<InviteCode, "id" | "usedCount" | "revokedAt">;
+type NewGroup = Omit<Group, "id">;
+type MemberRow = User & { groupMemberships: { group: Pick<Group, "id" | "name"> }[]; inviteCode: { groupName: string } | null };
 
 export interface AuthTransaction {
   userByNickname(nickname: string): Promise<User | null>;
   userById(id: string): Promise<User | null>;
   lockUser(id: string): Promise<void>;
-  members(): Promise<User[]>;
+  members(): Promise<MemberRow[]>;
   addUser(user: NewUser): Promise<User>;
   updateUser(id: string, changes: UserChanges): Promise<User>;
   inviteByHash(codeHash: string): Promise<InviteCode | null>;
+  inviteById(id: string): Promise<InviteCode | null>;
+  listInvites(): Promise<InviteCode[]>;
+  addInvite(data: NewInvite): Promise<InviteCode>;
+  revokeInvite(id: string, now: Date): Promise<boolean>;
   consumeInvite(id: string): Promise<void>;
+  readSettings(): Promise<AppSettings>;
+  saveSettings(settings: AdminSettings, actorId: string, now: Date): Promise<AppSettings>;
+  listGroups(): Promise<Group[]>;
+  groupById(id: string): Promise<Group | null>;
+  groupByName(name: string): Promise<Group | null>;
+  addGroup(data: NewGroup): Promise<Group>;
+  addMembership(data: Omit<GroupMembership, "id">): Promise<boolean>;
+  removeMembership(groupId: string, userId: string): Promise<boolean>;
   sessionByHash(tokenHash: string): Promise<Session | null>;
   addSession(session: NewSession): Promise<void>;
   removeSession(tokenHash: string): Promise<void>;
@@ -57,12 +73,38 @@ function prismaTransaction(db: Prisma.TransactionClient): AuthTransaction {
     async lockUser(id) {
       await db.user.updateMany({ where: { id }, data: { tokenVersion: { increment: 0 } } });
     },
-    members: () => db.user.findMany({ where: { role: "MEMBER" }, orderBy: { createdAt: "desc" } }),
+    members: () => db.user.findMany({
+      where: { role: "MEMBER" }, orderBy: { createdAt: "desc" },
+      include: {
+        groupMemberships: { select: { group: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
+        inviteCode: { select: { groupName: true } },
+      },
+    }),
     addUser: (data) => db.user.create({ data }),
     updateUser: (id, data) => db.user.update({ where: { id }, data }),
     inviteByHash: (codeHash) => db.inviteCode.findUnique({ where: { codeHash } }),
+    inviteById: (id) => db.inviteCode.findUnique({ where: { id } }),
+    listInvites: () => db.inviteCode.findMany({ orderBy: { createdAt: "desc" } }),
+    addInvite: (data) => db.inviteCode.create({ data }),
+    async revokeInvite(id, revokedAt) {
+      return (await db.inviteCode.updateMany({ where: { id, revokedAt: null }, data: { revokedAt } })).count > 0;
+    },
     async consumeInvite(id) {
       await db.inviteCode.update({ where: { id }, data: { usedCount: { increment: 1 } } });
+    },
+    readSettings: () => db.appSettings.findUniqueOrThrow({ where: { id: "default" } }),
+    saveSettings: (settings, updatedById, updatedAt) => db.appSettings.update({
+      where: { id: "default" }, data: { ...settings, updatedById, updatedAt },
+    }),
+    listGroups: () => db.group.findMany({ orderBy: { name: "asc" } }),
+    groupById: (id) => db.group.findUnique({ where: { id } }),
+    groupByName: (name) => db.group.findUnique({ where: { name } }),
+    addGroup: (data) => db.group.create({ data }),
+    async addMembership(data) {
+      return (await db.groupMembership.createMany({ data, skipDuplicates: true })).count > 0;
+    },
+    async removeMembership(groupId, userId) {
+      return (await db.groupMembership.deleteMany({ where: { groupId, userId } })).count > 0;
     },
     sessionByHash: (tokenHash) => db.session.findUnique({ where: { tokenHash } }),
     async addSession(data) {
@@ -137,6 +179,9 @@ export class PrismaAuthRepository implements AuthRepository {
 type MockState = {
   users: User[];
   invites: InviteCode[];
+  settings: AppSettings;
+  groups: Group[];
+  memberships: GroupMembership[];
   sessions: Session[];
   audit: AuditLog[];
   rates: Map<string, { count: number; expiresAt: Date }>;
@@ -159,7 +204,14 @@ function mockTransaction(state: MockState): AuthTransaction {
     async userByNickname(nickname) { return state.users.find((user) => user.nickname === nickname) ?? null; },
     async userById(id) { return state.users.find((user) => user.id === id) ?? null; },
     async lockUser() {},
-    async members() { return recent(state.users.filter((user) => user.role === "MEMBER")); },
+    async members() {
+      return recent(state.users.filter((user) => user.role === "MEMBER")).map((user) => ({
+        ...user,
+        groupMemberships: state.memberships.filter(({ userId }) => userId === user.id)
+          .map(({ groupId }) => ({ group: state.groups.find(({ id }) => id === groupId)! })),
+        inviteCode: state.invites.find(({ id }) => id === user.inviteCodeId) ?? null,
+      }));
+    },
     async addUser(data) {
       const now = new Date();
       const user: User = {
@@ -178,10 +230,46 @@ function mockTransaction(state: MockState): AuthTransaction {
       return user;
     },
     async inviteByHash(hash) { return state.invites.find((invite) => invite.codeHash === hash) ?? null; },
+    async inviteById(id) { return state.invites.find((invite) => invite.id === id) ?? null; },
+    async listInvites() { return recent(state.invites); },
+    async addInvite(data) {
+      const invite = { id: randomUUID(), usedCount: 0, revokedAt: null, ...data };
+      state.invites.push(invite);
+      return invite;
+    },
+    async revokeInvite(id, now) {
+      const invite = state.invites.find((invite) => invite.id === id);
+      if (!invite || invite.revokedAt) return false;
+      invite.revokedAt = now;
+      return true;
+    },
     async consumeInvite(id) {
       const invite = state.invites.find((invite) => invite.id === id);
       if (!invite) throw new Error("Invite not found.");
       invite.usedCount += 1;
+    },
+    async readSettings() { return state.settings; },
+    async saveSettings(settings, updatedById, updatedAt) {
+      return state.settings = { ...settings, id: "default", updatedById, updatedAt };
+    },
+    async listGroups() { return state.groups.toSorted((a, b) => a.name.localeCompare(b.name)); },
+    async groupById(id) { return state.groups.find((group) => group.id === id) ?? null; },
+    async groupByName(name) { return state.groups.find((group) => group.name === name) ?? null; },
+    async addGroup(data) {
+      const group = { id: randomUUID(), ...data };
+      state.groups.push(group);
+      return group;
+    },
+    async addMembership(data) {
+      if (state.memberships.some(({ groupId, userId }) => groupId === data.groupId && userId === data.userId)) return false;
+      state.memberships.push({ id: randomUUID(), ...data });
+      return true;
+    },
+    async removeMembership(groupId, userId) {
+      const index = state.memberships.findIndex((row) => row.groupId === groupId && row.userId === userId);
+      if (index === -1) return false;
+      state.memberships.splice(index, 1);
+      return true;
     },
     async sessionByHash(hash) { return state.sessions.find((session) => session.tokenHash === hash) ?? null; },
     async addSession(data) {
@@ -210,9 +298,12 @@ export class MockAuthRepository implements AuthRepository {
   private queue: Promise<void> = Promise.resolve();
   private state: Promise<MockState>;
 
-  constructor(seed = demoData()) {
-    this.state = seed.then(({ users, inviteCode }) => ({
+  constructor(seed: Promise<Pick<Awaited<ReturnType<typeof demoData>>, "users" | "inviteCode"> &
+    Partial<Awaited<ReturnType<typeof demoData>>>> = demoData()) {
+    this.state = seed.then(({ users, inviteCode, group, memberships, settings }) => ({
       users, invites: [inviteCode], sessions: [], audit: [], rates: new Map(),
+      groups: group ? [group] : [], memberships: memberships ?? [],
+      settings: settings ?? { ...defaultSettings, id: "default", updatedAt: new Date(), updatedById: null },
     }));
   }
 

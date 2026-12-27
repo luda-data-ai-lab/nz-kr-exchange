@@ -1,8 +1,9 @@
 import { createHmac } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import type { Session, User } from "@prisma/client";
+import type { AppSettings, AuditLog, Group, InviteCode, Session, User } from "@prisma/client";
 import { digest, hashPassword, randomCredential, verifyPassword } from "./credentials";
-import { avatars, type AdminAction, type SafeUser } from "./public";
+import { avatars, type AdminAction, type AdminGroup, type AdminInvite, type AdminOverview, type AdminSettings, type AdminSettingsSnapshot,
+  type PublicSettings, type SafeUser } from "./public";
 import { getAuthRepository, type AuthRepository, type AuthTransaction } from "./repository";
 import { verifyTotp } from "./totp";
 
@@ -44,6 +45,65 @@ function newPassword(value: unknown) {
 function safeUser(user: User): SafeUser {
   const { id, nickname, avatarPreset, role, status, mustChangePassword } = user;
   return { id, nickname, avatarPreset, role, status, mustChangePassword };
+}
+
+function safeInvite({ id, label, groupName, maxUses, usedCount, expiresAt, revokedAt, createdAt }: InviteCode): AdminInvite {
+  return { id, label, groupName, maxUses, usedCount, expiresAt: expiresAt.toISOString(),
+    revokedAt: revokedAt?.toISOString() ?? null, createdAt: createdAt.toISOString() };
+}
+
+function safeGroup({ id, name, description }: Group): AdminGroup {
+  return { id, name, description };
+}
+
+function publicSettings({
+  serviceNameKo, serviceNameEn, announcementKo, announcementEn, safetyNoticeKo, safetyNoticeEn, helpUrl,
+}: PublicSettings): PublicSettings {
+  return { serviceNameKo, serviceNameEn, announcementKo, announcementEn, safetyNoticeKo, safetyNoticeEn, helpUrl };
+}
+
+function safeSettings(settings: AppSettings): AdminSettingsSnapshot {
+  const { blockedKeywords, signupsPaused, enableVoiceClips, loginRateLimit, signupRateLimit } = settings;
+  return { ...publicSettings(settings), blockedKeywords, signupsPaused, enableVoiceClips, enableFileUploads: false,
+    loginRateLimit, signupRateLimit, updatedAt: settings.updatedAt.toISOString() };
+}
+
+function settingText(value: unknown, max: number, required = false) {
+  if (typeof value !== "string" || value.includes("\0")) fail(400, "INVALID_INPUT");
+  const trimmed = value.trim();
+  if (trimmed.length > max || (required && !trimmed)) fail(400, "INVALID_INPUT");
+  return trimmed;
+}
+
+function boundedInt(value: unknown, min: number, max: number) {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) fail(400, "INVALID_INPUT");
+  return value;
+}
+
+function settingsInput(body: Record<string, unknown>): AdminSettings {
+  if (typeof body.signupsPaused !== "boolean" || typeof body.enableVoiceClips !== "boolean" ||
+      !Array.isArray(body.blockedKeywords) || body.blockedKeywords.length > 50) fail(400, "INVALID_INPUT");
+  const helpUrl = settingText(body.helpUrl, 512);
+  if (helpUrl) {
+    const parsed = URL.parse(helpUrl);
+    if (!parsed || !/^https?:\/\//i.test(helpUrl) || parsed.username || parsed.password) fail(400, "INVALID_HELP_URL");
+  }
+  const blockedKeywords = [...new Set(body.blockedKeywords
+    .map((entry) => settingText(typeof entry === "string" ? entry.toLowerCase() : entry, 40)).filter(Boolean))];
+  return {
+    serviceNameKo: settingText(body.serviceNameKo, 80, true), serviceNameEn: settingText(body.serviceNameEn, 80, true),
+    announcementKo: settingText(body.announcementKo, 500), announcementEn: settingText(body.announcementEn, 500),
+    safetyNoticeKo: settingText(body.safetyNoticeKo, 500), safetyNoticeEn: settingText(body.safetyNoticeEn, 500),
+    helpUrl, blockedKeywords, signupsPaused: body.signupsPaused, enableVoiceClips: body.enableVoiceClips,
+    enableFileUploads: false, loginRateLimit: boundedInt(body.loginRateLimit, 3, 60),
+    signupRateLimit: boundedInt(body.signupRateLimit, 1, 30),
+  };
+}
+
+function safeAudit({ id, actorId, targetUserId, action, reason, metadata, createdAt }: AuditLog) {
+  const resource = metadata && typeof metadata === "object" && "resource" in metadata &&
+    typeof metadata.resource === "string" ? metadata.resource : null;
+  return { id, actorId, targetUserId, action, reason, resource, createdAt: createdAt.toISOString() };
 }
 
 function checkStatus(user: User) {
@@ -126,12 +186,14 @@ export class AuthService {
   }
 
   async signup(body: Record<string, unknown>, ip: string) {
+    const settings = await this.repository.transaction((tx) => tx.readSettings(), "snapshot");
+    if (settings.signupsPaused) fail(403, "SIGNUPS_PAUSED");
     const nickname = nicknameOf(body.nickname);
     const avatarPreset = text(body.avatarPreset, 16);
     if (!Object.hasOwn(avatars, avatarPreset)) fail(400, "INVALID_AVATAR");
     const password = newPassword(body.password);
     const inviteHash = digest(text(body.inviteCode, 256).trim());
-    await this.rateLimit("signup", ip, nickname, 5);
+    await this.rateLimit("signup", ip, nickname, settings.signupRateLimit);
     const checkInvite = async (tx: AuthTransaction, now: Date) => {
       const invite = await tx.inviteByHash(inviteHash);
       if (!invite || invite.revokedAt || invite.expiresAt <= now || invite.usedCount >= invite.maxUses) {
@@ -147,6 +209,7 @@ export class AuthService {
     await this.repository.transaction((tx) => checkInvite(tx, this.clock()), "snapshot");
     const passwordHash = await hashPassword(password);
     return this.repository.transaction(async (tx) => {
+      if ((await tx.readSettings()).signupsPaused) fail(403, "SIGNUPS_PAUSED");
       const invite = await checkInvite(tx, this.clock());
       const user = await tx.addUser({ nickname, avatarPreset, passwordHash, inviteCodeId: invite.id });
       await tx.consumeInvite(invite.id);
@@ -157,7 +220,8 @@ export class AuthService {
   async login(body: Record<string, unknown>, ip: string, previousToken?: string) {
     const nickname = nicknameOf(body.nickname);
     const password = text(body.password, 72);
-    await this.rateLimit("login", ip, `${ip}:${nickname}`, 10);
+    const { loginRateLimit } = await this.repository.transaction((tx) => tx.readSettings(), "snapshot");
+    await this.rateLimit("login", ip, `${ip}:${nickname}`, loginRateLimit);
     const accountKey = rateKey("login", `account:${nickname}`);
     const backoffKey = rateKey("login", `backoff:${nickname}`);
     const attempt = await this.repository.transaction(async (tx) => {
@@ -252,15 +316,127 @@ export class AuthService {
     });
   }
 
-  async overview(token: string | undefined) {
+  private async adminTransaction<T>(token: string | undefined,
+    work: (tx: AuthTransaction, admin: User, now: Date) => Promise<T>, write = false) {
     return this.repository.transaction(async (tx) => {
+      const { user } = await requireAdminMfa(tx, token, this.clock());
+      if (write) await tx.lockUser(user.id);
       const now = this.clock();
-      await requireAdminMfa(tx, token, now);
-      const members = (await tx.members()).map(safeUser);
-      const audit = (await tx.recentAudit()).map(({ id, actorId, targetUserId, action, reason, createdAt }) =>
-        ({ id, actorId, targetUserId, action, reason, createdAt: createdAt.toISOString() }));
-      return { members, audit };
-    }, "snapshot");
+      const admin = write ? (await requireAdminMfa(tx, token, now)).user : user;
+      return work(tx, admin, now);
+    }, write ? undefined : "snapshot");
+  }
+
+  async overview(token: string | undefined): Promise<AdminOverview> {
+    return this.adminTransaction(token, async (tx) => ({
+      members: (await tx.members()).map((member) => ({
+        ...safeUser(member),
+        groups: member.groupMemberships.map(({ group: { id, name } }) => ({ id, name })),
+        invitedGroupName: member.inviteCode?.groupName ?? null,
+      })),
+      audit: (await tx.recentAudit()).map(safeAudit),
+    }));
+  }
+
+  async publicSettings() {
+    return this.repository.transaction(async (tx) => publicSettings(await tx.readSettings()), "snapshot");
+  }
+
+  async settings(token: string | undefined) {
+    return this.adminTransaction(token, async (tx) => safeSettings(await tx.readSettings()));
+  }
+
+  async updateSettings(token: string | undefined, body: Record<string, unknown>) {
+    return this.adminTransaction(token, async (tx, admin, now) => {
+      const current = await tx.readSettings();
+      if (body.expectedUpdatedAt !== undefined && body.expectedUpdatedAt !== current.updatedAt.toISOString()) {
+        fail(409, "SETTINGS_CONFLICT");
+      }
+      const updatedAt = new Date(Math.max(now.getTime(), current.updatedAt.getTime() + 1));
+      const settings = await tx.saveSettings(settingsInput(body), admin.id, updatedAt);
+      await tx.addAudit({ actorId: admin.id, targetUserId: admin.id, action: "SETTINGS_UPDATED",
+        reason: "ADMIN_CONFIGURATION", createdAt: now });
+      return safeSettings(settings);
+    }, true);
+  }
+
+  async invites(token: string | undefined) {
+    return this.adminTransaction(token, async (tx) => (await tx.listInvites()).map(safeInvite));
+  }
+
+  async createInvite(token: string | undefined, body: Record<string, unknown>) {
+    return this.adminTransaction(token, async (tx, admin, now) => {
+      const label = settingText(body.label, 80, true);
+      const requestedName = body.groupName;
+      if (typeof requestedName !== "string" || requestedName.includes("\0")) fail(400, "INVALID_INPUT");
+      const maxUses = boundedInt(body.maxUses, 1, 100);
+      const expiresInDays = boundedInt(body.expiresInDays, 1, 90);
+      let group = requestedName ? await tx.groupByName(requestedName) : null;
+      if (!group) {
+        const name = settingText(requestedName, 80, true);
+        if (name !== requestedName) group = await tx.groupByName(name);
+      }
+      if (!group) fail(404, "GROUP_NOT_FOUND");
+      const code = randomCredential();
+      const invite = await tx.addInvite({ label, groupName: group.name, maxUses, codeHash: digest(code),
+        expiresAt: new Date(now.getTime() + day * expiresInDays), createdAt: now, createdById: admin.id });
+      await tx.addAudit({ actorId: admin.id, targetUserId: admin.id, action: "INVITE_CREATED",
+        reason: "INVITE_MANAGEMENT", metadata: { inviteId: invite.id, resource: label }, createdAt: now });
+      return { invite: safeInvite(invite), code };
+    }, true);
+  }
+
+  async revokeInvite(token: string | undefined, id: string) {
+    return this.adminTransaction(token, async (tx, admin, now) => {
+      const invite = await tx.inviteById(id);
+      if (!invite) fail(404, "INVITE_NOT_FOUND");
+      if (!await tx.revokeInvite(id, now)) fail(409, "INVITE_ALREADY_REVOKED");
+      await tx.addAudit({ actorId: admin.id, targetUserId: admin.id, action: "INVITE_REVOKED",
+        reason: "INVITE_MANAGEMENT", metadata: { inviteId: invite.id, resource: invite.label }, createdAt: now });
+      return { ok: true };
+    }, true);
+  }
+
+  async groups(token: string | undefined) {
+    return this.adminTransaction(token, async (tx) => (await tx.listGroups()).map(safeGroup));
+  }
+
+  async createGroup(token: string | undefined, body: Record<string, unknown>) {
+    return this.adminTransaction(token, async (tx, admin, now) => {
+      const name = settingText(body.name, 80, true);
+      const description = settingText(body.description ?? "", 300);
+      if (await tx.groupByName(name)) fail(409, "GROUP_NAME_UNAVAILABLE");
+      const group = await tx.addGroup({ name, description, createdById: admin.id, createdAt: now, updatedAt: now });
+      await tx.addAudit({ actorId: admin.id, targetUserId: admin.id, action: "GROUP_CREATED",
+        reason: "GROUP_MANAGEMENT", metadata: { groupId: group.id, resource: group.name }, createdAt: now });
+      return safeGroup(group);
+    }, true);
+  }
+
+  async changeGroupMembership(token: string | undefined, groupId: string, body: Record<string, unknown>) {
+    return this.adminTransaction(token, async (tx, admin, now) => {
+      const userId = settingText(body.userId, 128, true);
+      const action = body.action;
+      if (action !== "add" && action !== "remove") fail(400, "INVALID_INPUT");
+      const group = await tx.groupById(groupId);
+      if (!group) fail(404, "GROUP_NOT_FOUND");
+      const member = await tx.userById(userId);
+      if (!member || member.role !== "MEMBER") fail(404, "MEMBER_NOT_FOUND");
+      checkStatus(member);
+      await this.changeMembership(tx, group, member.id, admin.id, action, now);
+      return { ok: true };
+    }, true);
+  }
+
+  private async changeMembership(tx: AuthTransaction, group: Group, userId: string, adminId: string,
+    action: "add" | "remove", now: Date) {
+    const changed = action === "add"
+      ? await tx.addMembership({ groupId: group.id, userId, assignedById: adminId, createdAt: now })
+      : await tx.removeMembership(group.id, userId);
+    if (!changed) fail(409, action === "add" ? "ALREADY_IN_GROUP" : "NOT_IN_GROUP");
+    await tx.addAudit({ actorId: adminId, targetUserId: userId,
+      action: action === "add" ? "GROUP_MEMBER_ADDED" : "GROUP_MEMBER_REMOVED",
+      reason: "GROUP_MANAGEMENT", metadata: { groupId: group.id, resource: group.name }, createdAt: now });
   }
 
   async manage(token: string | undefined, targetId: string, action: AdminAction, body: Record<string, unknown>) {
@@ -293,6 +469,11 @@ export class AuthService {
           if (target.status !== "PENDING") fail(409, "INVALID_TRANSITION");
           if (body.guardianConsentConfirmed !== true) fail(400, "CONSENT_REQUIRED");
           await tx.updateUser(target.id, { status: "APPROVED", approvedAt: now, approvedById: admin.id });
+          if (target.inviteCodeId) {
+            const invite = await tx.inviteById(target.inviteCodeId);
+            const group = invite && await tx.groupByName(invite.groupName);
+            if (group) await this.changeMembership(tx, group, target.id, admin.id, "add", now);
+          }
           reason = "GUARDIAN_CONSENT_CONFIRMED";
           metadata = { guardianConsentConfirmedAt: now.toISOString() };
           break;

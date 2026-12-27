@@ -70,6 +70,31 @@ live("PostgreSQL 17 authentication concurrency (disposable seeded DB)", () => {
     });
     expect(admin.status).toBe(200);
     const adminCookie = token(admin);
+    const groupResponse = await call("/api/admin/groups", { cookie: adminCookie, body: { name: `Live ${suffix}` } });
+    expect(groupResponse.status).toBe(201);
+    const { group } = await groupResponse.json();
+    const membershipPath = `/api/admin/groups/${group.id}/members`;
+    expect((await call(membershipPath, { cookie: adminCookie, body: { userId: user.id, action: "add" } })).status).toBe(200);
+    expect(await db.groupMembership.findUnique({ where: { groupId_userId: { groupId: group.id, userId: user.id } } })).not.toBeNull();
+    expect((await call(membershipPath, { cookie: adminCookie, body: { userId: user.id, action: "remove" } })).status).toBe(200);
+    const newInvite = await call("/api/admin/invites", {
+      cookie: adminCookie, body: { label: "Live test", groupName: group.name, maxUses: 1, expiresInDays: 2 },
+    });
+    expect(newInvite.status).toBe(201);
+    const { code, invite } = await newInvite.json();
+    expect(await db.inviteCode.findUnique({ where: { id: invite.id } })).toMatchObject({ codeHash: digest(code) });
+    const originalSettings = await (await call("/api/admin/settings", { cookie: adminCookie })).json();
+    const settingsPath = "/api/admin/settings";
+    expect((await call(settingsPath, { cookie: adminCookie, body: { ...originalSettings, signupsPaused: true } })).status).toBe(200);
+    const newApplication = { nickname: `invite_${suffix}`, password: demoPassword, avatarPreset: "kiwi", inviteCode: code };
+    expect(await (await call("/api/auth/signup", { body: newApplication })).json()).toEqual({ error: "SIGNUPS_PAUSED" });
+    expect((await call(settingsPath, { cookie: adminCookie, body: originalSettings })).status).toBe(200);
+    expect((await call("/api/auth/signup", { body: newApplication })).status).toBe(201);
+    expect((await call(`/api/admin/invites/${invite.id}/revoke`, { cookie: adminCookie, body: {} })).status).toBe(200);
+    const adminOverview = await (await call("/api/admin/members", { cookie: adminCookie })).json();
+    expect(adminOverview.audit.map(({ action }: { action: string }) => action)).toEqual(expect.arrayContaining([
+      "GROUP_CREATED", "GROUP_MEMBER_ADDED", "GROUP_MEMBER_REMOVED", "INVITE_CREATED", "INVITE_REVOKED", "SETTINGS_UPDATED",
+    ]));
     const loginFlood = (network: string) => Array.from({ length: 8 }, (_, i) => (async () => {
       const statuses = [];
       for (let round = 0; round < 3; round++) {

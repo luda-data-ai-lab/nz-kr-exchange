@@ -1,9 +1,11 @@
 # 뉴질랜드-한국 학생 언어교환 플랫폼 개발·운영 가이드 (`DEVIN.md`)
 
-> 상태: Slice 2 구현<br>
+> 상태: Slice 3 구현 (관리자 설정·초대·그룹 관리)<br>
 > 저장소: `luda-data-ai-lab/NZ-kr-exchange`<br>
 > James 로컬 경로: `D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange`<br>
 > 운영 서버 경로: `/home/ubuntu/NZ-kr-exchange` (Ubuntu EC2, `pm2` + `nginx` + `certbot`, `ludaresearch.org` 서브도메인)
+
+Slice 3에서 신규 가입 일시중단과 로그인·가입 레이트 리밋이 적용됩니다. 금칙어와 음성 클립 설정은 저장만 하며, 필터와 음성 기능은 후속 슬라이스에 포함됩니다.
 
 ---
 
@@ -59,7 +61,7 @@ npm run dev
 
 ```powershell
 cd D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange; $env:MOCK_MODE="true"; npm run lint; npm run typecheck; npm test
-npm audit; npx prisma validate; npm run build
+npm audit; npm audit --omit=dev; npx prisma validate; npm run build
 ```
 
 PostgreSQL 17 동시성 검증에는 매번 새 로컬 테스트 DB를 사용합니다(테스트가 데모 회원을 정지시킵니다). 위의 로컬 마이그레이션·시드와 빌드를 실행한 후 테스트 DB URL, `MOCK_MODE="false"`, 실제 테스트용 `SESSION_SECRET`, `APP_URL="http://127.0.0.1:3003"`로 `npm run start -- --port 3003`을 실행합니다. 두 번째 PowerShell에서 같은 테스트 DB URL을 설정하고 다음을 실행합니다.
@@ -92,15 +94,13 @@ MOCK_MODE="true"
 MAIL_PROVIDER="mock" # mock | smtp
 MODERATION_PROVIDER="mock" # mock | external
 
-# Safety Feature Flags (defaults; overridable in Admin)
-ENABLE_FILE_UPLOADS="false"
-ENABLE_VOICE_CLIPS="false"
-
 # Optional External Keys (leave placeholder in .env.example)
 SMTP_HOST="smtp.example.com"
 SMTP_USER="REPLACE_WITH_SMTP_USER"
 SMTP_PASS="REPLACE_WITH_SMTP_PASS"
 ```
+
+파일 업로드(`ENABLE_FILE_UPLOADS`)와 음성 클립(`ENABLE_VOICE_CLIPS`)은 환경 변수로 설정하지 않는다. 파일 업로드는 v1에서 `false`로 고정되며, 음성 클립 플래그는 관리자 설정의 `AppSettings.enableVoiceClips`로 관리한다(기본값 `false`).
 
 ---
 
@@ -119,7 +119,7 @@ SMTP_PASS="REPLACE_WITH_SMTP_PASS"
 | **Slice 6** | KR/EN 대화 주제 카드 및 표현·단어 퀴즈 | 일일/주간 주제 카드(KR/EN 질문+문장 틀), 표현 카드, 미니 퀴즈, 관리자 주제/퀴즈 편집 UI | 퀴즈 채점·권한 테스트, 학습 기능 매뉴얼 |
 | **Slice 7** | 비동기 메시지 및 교환일기(교정 메모) | 초대된 그룹/짝꿍 내 비동기 스레드 메시지, 교환일기 작성·응원·표현 교정 메모, 양측 현지 시각 표기, 콘텐츠 안전 필터 연동 | 그룹 격리·필터·레이트 리밋 테스트, 메시지/일기 매뉴얼 |
 | **Slice 8** | 신고·차단 및 보호자 모니터링 큐 | 메시지/일기/회원 즉시 신고(불변 증거 스냅샷) 및 양방향 차단, `/admin/safety` 모니터링 큐, 원클릭 계정 정지 | 차단 격리·스냅샷·정지 테스트, 신고/차단 매뉴얼 |
-| **Slice 9** | 가벼운 음성 클립(선택, 기능 플래그) 및 보안 하드닝 | `ENABLE_VOICE_CLIPS` 플래그 기반 짧은 음성 클립(최대 30초, 기본 OFF), CSP/보안 헤더, `SECURITY.md` 체크리스트 E2E 검증 | 보안 회귀 테스트, 음성/안전 매뉴얼 |
+| **Slice 9** | 가벼운 음성 클립(선택, 기능 플래그) 및 보안 하드닝 | `AppSettings.enableVoiceClips` 플래그 기반 짧은 음성 클립(최대 30초, 기본 OFF), CSP/보안 헤더, `SECURITY.md` 체크리스트 E2E 검증 | 보안 회귀 테스트, 음성/안전 매뉴얼 |
 | **Slice 10** | EC2 운영 배포 설정 | `ecosystem.config.cjs`(pm2), 배포 가이드 정리, Nginx/Certbot 체크리스트 | 프로덕션 빌드 검증, 운영 배포 매뉴얼 |
 
 ---
@@ -136,7 +136,7 @@ SMTP_PASS="REPLACE_WITH_SMTP_PASS"
 
 ### 5.2 배포 절차 (순서대로 실행)
 
-운영에서는 데모 시드를 실행할 수 없습니다. 첫 관리자와 초대 코드는 제한된 권한의 DB 운영자가 별도로 준비해야 합니다. 실제 비밀번호·TOTP 키와 초대 코드 원문은 저장소나 로그에 남기지 마세요. 관리자 행에는 bcrypt(cost 12+) 비밀번호 해시, 승인 상태, `ADMIN` 역할과 인증 앱에 설정한 TOTP 키(16진수)를 등록합니다. TOTP 키는 DB 평문이므로 DB 및 백업 접근을 제한합니다. 초대 코드의 원문은 128비트 이상의 난수로 만들고 DB에는 SHA-256 해시만 저장합니다. `APP_URL`은 외부 HTTPS 주소로 설정하며, Nginx가 클라이언트의 `X-Real-IP`를 실제 클라이언트 IP로 덮어써야 합니다.
+운영에서는 데모 시드를 실행할 수 없습니다. 첫 관리자는 제한된 권한의 DB 운영자가 별도로 준비해야 합니다. 실제 비밀번호·TOTP 키와 초대 코드 원문은 저장소나 로그에 남기지 마세요. 관리자 행에는 bcrypt(cost 12+) 비밀번호 해시, 승인 상태, `ADMIN` 역할과 인증 앱에 설정한 TOTP 키(16진수)를 등록합니다. TOTP 키는 DB 평문이므로 DB 및 백업 접근을 제한합니다. 이후 관리자가 로그인해 그룹과 초대 코드를 생성합니다. 초대 코드 원문은 발급 시 한 번만 표시되며 DB에는 SHA-256 해시만 저장합니다. `APP_URL`은 외부 HTTPS 주소로 설정하며, Nginx가 클라이언트의 `X-Real-IP`를 실제 클라이언트 IP로 덮어써야 합니다.
 
 1. **코드 배치 및 환경변수 설정**
    ```bash
