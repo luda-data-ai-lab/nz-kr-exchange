@@ -6,4 +6,85 @@ datasource db {
   provider = "postgresql"
 }
 
-// Application models will be added with the first database-backed slice.
+enum Role {
+  MEMBER
+  ADMIN
+}
+
+enum AccountStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+model User {
+  id                    String        @id @default(cuid())
+  nickname              String        @unique
+  avatarPreset          String
+  passwordHash          String
+  role                  Role          @default(MEMBER)
+  status                AccountStatus @default(PENDING)
+  tokenVersion          Int           @default(0)
+  mustChangePassword    Boolean       @default(false)
+  tempPasswordUsed      Boolean       @default(false)
+  tempPasswordExpiresAt DateTime?
+  totpSecret            String?
+  lastTotpStep          Int?
+  inviteCodeId          String?
+  inviteCode            InviteCode?   @relation(fields: [inviteCodeId], references: [id])
+  approvedAt            DateTime?
+  approvedById          String?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  sessions              Session[]
+}
+
+model InviteCode {
+  id          String    @id @default(cuid())
+  codeHash    String    @unique
+  label       String
+  groupName   String
+  maxUses     Int
+  usedCount   Int       @default(0)
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+  users       User[]
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  tokenHash    String   @unique
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenVersion Int
+  mfaVerified  Boolean
+  expiresAt    DateTime
+  lastActiveAt DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  actorId      String
+  action       String
+  targetUserId String
+  reason       String
+  metadata     Json?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model AuthRateLimit {
+  key       String   @id
+  count     Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}

@@ -1,7 +1,21 @@
-# NZ-KR Exchange user manual (Slice 1)
+# NZ-KR Exchange user manual (Slice 2)
 
 NZ-KR Exchange is a private language exchange community for students in New Zealand and Korea.
-The home page introduces asynchronous language practice between New Zealand (Pacific/Auckland) and Korea (Asia/Seoul). The community is designed for invite-only, administrator-approved participation. Invite-code sign-up and login are planned for Slice 2; students cannot register or interact yet.
+The home page introduces asynchronous language practice between New Zealand (Pacific/Auckland) and Korea (Asia/Seoul). You can now apply with an invitation and log in after approval. Student messaging is not available yet.
+
+## Apply, log in and recover access
+
+1. Select **Sign up**, enter the invite code you received privately, choose a nickname and a preset avatar, and create a password. Do not put real names or contact details in your nickname.
+2. Wait for an administrator to tell you the application is approved. Do not apply again while waiting or after rejection; speak with the administrator if you need help.
+3. Select **Log in** and enter your nickname and password. Use **Log out** in the header when you are done, especially on a shared device.
+4. If you forget your password, contact the administrator privately. No email or phone number is collected for recovery. Log in once within 30 minutes of issuance and immediately set a new password. If it expires or you leave before finishing, ask for another temporary password.
+
+## Administration
+
+- After logging in, enter the six-digit code from your time-based authenticator. Open **Member administration**.
+- Before approving an application, verify legal guardian consent as required, including for children under 14, and tick the consent checkbox. The audit log records the administrator, target account and confirmation time; do not enter identifying information.
+- Reject pending applications or suspend an approved account. Suspension revokes existing sessions immediately. For a security incident, use **Revoke all sessions** or **End all of my administrator sessions** for your own account.
+- For recovery, select **Issue temporary password** and hand it to the member privately. It is shown only once, revokes existing sessions and allows one login. Hide it once delivered.
 
 ## Change language or open a manual
 
@@ -12,7 +26,7 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 ## Safety rules
 
 - Do not post or share personal details such as your real name, address, school, phone number, email, or messaging accounts.
-- When student profiles become available, use only a nickname and a preset avatar. There is no public member directory.
+- Use only a nickname and a preset avatar. There is no public member directory.
 - Do not share external links or move conversations to outside messaging services.
 - Tell a trusted parent or guardian if anything makes you feel unsafe. In-app reporting and blocking are not yet available.
 
@@ -35,6 +49,8 @@ Skip the copy step if you already have a `.env`. Never commit or share real valu
 - English manual: <http://localhost:3000/manual/en>
 - Health check (look for `status: ok` and `mode: mock`): <http://localhost:3000/api/health>
 
+Open **Development-only demo accounts** on the login page for the sample accounts, password, invite code and authenticator setup key. Mock changes reset when the dev server restarts. Never reuse demo credentials outside local development.
+
 ## Planned features
 
-Future slices will add invitations and approvals, conversation cards and quizzes, messaging and exchange journals, reporting, and blocking.
+Future slices will add invite and group management, conversation cards and quizzes, messaging and exchange journals, reporting, and blocking.
