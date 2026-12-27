@@ -1,21 +1,40 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { avatars, type PublicSettings, type SafeUser } from "../lib/auth/public";
 import { authMessage, authRequest } from "./auth-client";
 import { useLocale } from "./LocaleProvider";
 
-export function AppHeader({ user, settings }: { user: SafeUser | null; settings: PublicSettings }) {
+export function AppHeader({ user, settings: initialSettings }: { user: SafeUser | null; settings: PublicSettings }) {
   const { locale, messages, setLocale } = useLocale();
   const router = useRouter();
+  const pathname = usePathname();
+  const [refreshed, setRefreshed] = useState<{ initial: PublicSettings; value: PublicSettings }>();
   const [logoutError, setLogoutError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
+  const settings = refreshed?.initial === initialSettings ? refreshed.value : initialSettings;
   const t = messages.auth;
   const serviceName = locale === "ko" ? settings.serviceNameKo : settings.serviceNameEn;
   const announcement = locale === "ko" ? settings.announcementKo : settings.announcementEn;
   const safetyNotice = locale === "ko" ? settings.safetyNoticeKo : settings.safetyNoticeEn;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function refreshSettings() {
+      try {
+        const response = await fetch("/api/settings", { cache: "no-store", credentials: "omit", signal: controller.signal });
+        if (!response.ok) return;
+        const value: PublicSettings = await response.json();
+        if (!controller.signal.aborted) setRefreshed({ initial: initialSettings, value });
+      } catch {
+        // Keep the last available settings when the request fails.
+      }
+    }
+    void refreshSettings();
+    return () => controller.abort();
+  }, [pathname, initialSettings]);
 
   async function logout() {
     setLoggingOut(true);

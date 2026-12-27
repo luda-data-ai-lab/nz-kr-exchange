@@ -81,9 +81,9 @@ export function AdminConsole({ initial, admin, groups }: { initial: AdminOvervie
       <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="mb-3 text-xl font-bold">{a.groups}</h2>
         {groups.length ? (
-          <ul className="mb-3 grid gap-1">
+          <ul className="mb-3 space-y-1">
             {groups.map(({ id, name, description }) => (
-              <li key={id} className="break-words"><strong>{name}</strong>{description && <> — {description}</>}</li>
+              <li key={id} className="[overflow-wrap:anywhere]"><strong>{name}</strong>{description && <> — {description}</>}</li>
             ))}
           </ul>
         ) : <p className="mb-3">{a.noGroups}</p>}
@@ -101,12 +101,12 @@ export function AdminConsole({ initial, admin, groups }: { initial: AdminOvervie
       </section>
       <h2 className="my-4 text-xl font-bold">{t.members}</h2>
       {!initial.members.length && <p>{t.noMembers}</p>}
-      <ul className="grid gap-3">
+      <ul className="space-y-3">
         {initial.members.map((member) => (
           <li key={member.id} className="rounded-xl border border-slate-200 bg-white p-4">
             <p className="break-words font-semibold"><span aria-hidden="true">{avatars[member.avatarPreset as keyof typeof avatars]}</span>{" "}{member.nickname} · {t.statuses[member.status]}</p>
             {member.status === "PENDING" && member.invitedGroupName && (
-              <p className="mt-1 break-words text-sm">{a.invitedGroup}: {member.invitedGroupName}</p>
+              <p className="mt-1 text-sm [overflow-wrap:anywhere]">{a.invitedGroup}: {member.invitedGroupName}</p>
             )}
             <form onSubmit={(event) => apply(event, member.id)} className="mt-2 flex flex-wrap items-center gap-2">
               {member.status === "PENDING" && (
@@ -127,7 +127,7 @@ export function AdminConsole({ initial, admin, groups }: { initial: AdminOvervie
                   <ul className="mt-2 flex flex-wrap gap-2">
                     {member.groups.map(({ id, name }) => (
                       <li className="flex max-w-full items-center gap-2 rounded-lg bg-teal-50 px-3 py-1" key={id}>
-                        <span className="min-w-0 break-words">{name}</span>
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
                         <button type="button" aria-label={`${a.removeFromGroup}: ${name}`} disabled={busy}
                           onClick={() => changeMembership(id, member.id, "remove")} className="text-teal-900 underline disabled:opacity-60">
                           {a.remove}
@@ -142,8 +142,8 @@ export function AdminConsole({ initial, admin, groups }: { initial: AdminOvervie
                     const groupId = new FormData(event.currentTarget).get("groupId");
                     if (typeof groupId === "string" && groupId) void changeMembership(groupId, member.id, "add");
                   }}>
-                    <label className="grid w-full gap-1 sm:w-auto">{a.chooseGroup}
-                      <select name="groupId" className="w-full max-w-full rounded-lg border border-slate-400 px-3 py-2 sm:max-w-56" required defaultValue="">
+                    <label className="grid w-full min-w-0 gap-1 sm:w-56">{a.chooseGroup}
+                      <select name="groupId" className="w-full min-w-0 truncate rounded-lg border border-slate-400 px-3 py-2" required defaultValue="">
                         <option value="" disabled>{a.chooseGroup}</option>
                         {groups.filter((group) => !member.groups.some(({ id }) => id === group.id)).map(({ id, name }) => (
                           <option value={id} key={id}>{name}</option>

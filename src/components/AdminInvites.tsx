@@ -70,8 +70,8 @@ export function AdminInvites({ invites, groups }: { invites: AdminInvite[]; grou
           <label className="grid gap-1">{a.inviteLabel}
             <input className={input} name="label" maxLength={80} required />
           </label>
-          <label className="grid gap-1">{a.groupName}
-            <select className={input} name="groupName" required defaultValue="">
+          <label className="grid min-w-0 grid-cols-1 gap-1">{a.groupName}
+            <select className={input + " min-w-0 truncate"} name="groupName" required defaultValue="">
               <option value="" disabled>{a.chooseGroup}</option>
               {groups.map(({ id, name }) => <option key={id} value={name}>{name}</option>)}
             </select>
@@ -99,10 +99,10 @@ export function AdminInvites({ invites, groups }: { invites: AdminInvite[]; grou
       )}
       <h2 className="mb-3 mt-6 text-xl font-bold">{a.inviteList}</h2>
       {invites.length === 0 && <p>{a.noInvites}</p>}
-      <ul className="grid gap-3">
+      <ul className="space-y-3">
         {invites.map(({ id, label, groupName, maxUses, usedCount, expiresAt, revokedAt }) => (
-          <li key={id} className="grid gap-2 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-[1fr_auto]">
-            <div className="min-w-0 break-words">
+          <li key={id} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <div className="min-w-0 [overflow-wrap:anywhere]">
               <p className="font-semibold">{label} · {groupName}</p>
               <p>{a.inviteUses}: {usedCount}/{maxUses} · {a.inviteExpiry}: <time dateTime={expiresAt}>{date.format(new Date(expiresAt))}</time></p>
               {revokedAt && <p>{a.inviteRevoked}: <time dateTime={revokedAt}>{date.format(new Date(revokedAt))}</time></p>}

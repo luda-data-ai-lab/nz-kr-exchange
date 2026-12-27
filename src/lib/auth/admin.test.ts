@@ -6,6 +6,7 @@ import { GET as invites, POST as issueInvite } from "../../app/api/admin/invites
 import { POST as revokeInvite } from "../../app/api/admin/invites/[id]/revoke/route";
 import { GET as groups, POST as createGroup } from "../../app/api/admin/groups/route";
 import { POST as changeMembership } from "../../app/api/admin/groups/[id]/members/route";
+import { GET as publicSettings } from "../../app/api/settings/route";
 import { digest, randomCredential } from "./credentials";
 import { demoData, demoInvite, demoPassword } from "./demo";
 import { defaultSettings } from "./public";
@@ -140,6 +141,35 @@ it("preserves an exact legacy invite group name even when a trimmed name also ex
   const fallback = await requestInvite("Conversation  ");
   expect(fallback.status).toBe(201);
   expect(await fallback.json()).toMatchObject({ invite: { groupName: "Conversation" } });
+});
+
+it("serves fresh, uncached public settings to guests without exposing private fields", async () => {
+  const getPublicSettings = async () => {
+    const response = await publicSettings(new NextRequest(origin + "/api/settings"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    return response.json();
+  };
+  const initial = {
+    serviceNameKo: demo.settings.serviceNameKo, serviceNameEn: demo.settings.serviceNameEn,
+    announcementKo: "", announcementEn: "", safetyNoticeKo: demo.settings.safetyNoticeKo,
+    safetyNoticeEn: demo.settings.safetyNoticeEn, helpUrl: "",
+  };
+  expect(await getPublicSettings()).toEqual(initial);
+  const updated = { ...initial, serviceNameKo: "새 이름", serviceNameEn: "New name",
+    announcementKo: "새 공지", announcementEn: "New announcement", helpUrl: "https://example.org/help" };
+  expect((await saveSettings(request(tokens.admin, { ...defaultSettings, ...updated,
+    blockedKeywords: ["private"], enableVoiceClips: true, signupsPaused: true,
+  }))).status).toBe(200);
+  expect(await getPublicSettings()).toEqual(updated);
+});
+
+it("returns a generic, uncached error if public settings cannot be read", async () => {
+  vi.spyOn(service, "publicSettings").mockRejectedValueOnce(new Error("Database unavailable"));
+  const response = await publicSettings(new NextRequest(origin + "/api/settings"));
+  expect(response.status).toBe(500);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(await response.json()).toEqual({ error: "INTERNAL_ERROR" });
 });
 
 it("validates settings, normalizes keywords, applies the pause and uses the adjusted auth limits", async () => {

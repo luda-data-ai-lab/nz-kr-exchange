@@ -94,15 +94,13 @@ MOCK_MODE="true"
 MAIL_PROVIDER="mock" # mock | smtp
 MODERATION_PROVIDER="mock" # mock | external
 
-# Safety Feature Flags (defaults; overridable in Admin)
-ENABLE_FILE_UPLOADS="false"
-ENABLE_VOICE_CLIPS="false"
-
 # Optional External Keys (leave placeholder in .env.example)
 SMTP_HOST="smtp.example.com"
 SMTP_USER="REPLACE_WITH_SMTP_USER"
 SMTP_PASS="REPLACE_WITH_SMTP_PASS"
 ```
+
+파일 업로드(`ENABLE_FILE_UPLOADS`)와 음성 클립(`ENABLE_VOICE_CLIPS`)은 환경 변수로 설정하지 않는다. 파일 업로드는 v1에서 `false`로 고정되며, 음성 클립 플래그는 관리자 설정의 `AppSettings.enableVoiceClips`로 관리한다(기본값 `false`).
 
 ---
 
@@ -121,7 +119,7 @@ SMTP_PASS="REPLACE_WITH_SMTP_PASS"
 | **Slice 6** | KR/EN 대화 주제 카드 및 표현·단어 퀴즈 | 일일/주간 주제 카드(KR/EN 질문+문장 틀), 표현 카드, 미니 퀴즈, 관리자 주제/퀴즈 편집 UI | 퀴즈 채점·권한 테스트, 학습 기능 매뉴얼 |
 | **Slice 7** | 비동기 메시지 및 교환일기(교정 메모) | 초대된 그룹/짝꿍 내 비동기 스레드 메시지, 교환일기 작성·응원·표현 교정 메모, 양측 현지 시각 표기, 콘텐츠 안전 필터 연동 | 그룹 격리·필터·레이트 리밋 테스트, 메시지/일기 매뉴얼 |
 | **Slice 8** | 신고·차단 및 보호자 모니터링 큐 | 메시지/일기/회원 즉시 신고(불변 증거 스냅샷) 및 양방향 차단, `/admin/safety` 모니터링 큐, 원클릭 계정 정지 | 차단 격리·스냅샷·정지 테스트, 신고/차단 매뉴얼 |
-| **Slice 9** | 가벼운 음성 클립(선택, 기능 플래그) 및 보안 하드닝 | `ENABLE_VOICE_CLIPS` 플래그 기반 짧은 음성 클립(최대 30초, 기본 OFF), CSP/보안 헤더, `SECURITY.md` 체크리스트 E2E 검증 | 보안 회귀 테스트, 음성/안전 매뉴얼 |
+| **Slice 9** | 가벼운 음성 클립(선택, 기능 플래그) 및 보안 하드닝 | `AppSettings.enableVoiceClips` 플래그 기반 짧은 음성 클립(최대 30초, 기본 OFF), CSP/보안 헤더, `SECURITY.md` 체크리스트 E2E 검증 | 보안 회귀 테스트, 음성/안전 매뉴얼 |
 | **Slice 10** | EC2 운영 배포 설정 | `ecosystem.config.cjs`(pm2), 배포 가이드 정리, Nginx/Certbot 체크리스트 | 프로덕션 빌드 검증, 운영 배포 매뉴얼 |
 
 ---

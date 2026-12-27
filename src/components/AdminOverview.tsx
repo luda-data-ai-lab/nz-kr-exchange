@@ -24,7 +24,7 @@ export function AdminOverview({ initial, admin }: { initial: Overview; admin: Sa
       {!initial.audit.length && <p>{t.noAudit}</p>}
       <ul className="space-y-2 text-sm">
         {initial.audit.map((record) => (
-          <li key={record.id} className="break-words rounded-lg border border-slate-200 bg-white p-3">
+          <li key={record.id} className="rounded-lg border border-slate-200 bg-white p-3 [overflow-wrap:anywhere]">
             <time dateTime={record.createdAt}>{date.format(new Date(record.createdAt))}</time>
             {" · "}{auditNames[record.action] ?? record.action}
             {" · "}{names.get(record.actorId) ?? record.actorId}
