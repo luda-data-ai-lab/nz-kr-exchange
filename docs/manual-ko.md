@@ -18,7 +18,7 @@ NZ-KR Exchange는 뉴질랜드와 한국 학생을 위한 비공개 언어 교�
 
 ## Windows PowerShell에서 실행
 
-Node.js 22와 npm이 필요합니다. 이 슬라이스의 Mock 모드는 외부 서비스 키나 PostgreSQL 없이 실행됩니다.
+Node.js 22.12 이상(22.x)과 npm이 필요합니다. 이 슬라이스의 Mock 모드는 외부 서비스 키나 PostgreSQL 없이 실행됩니다.
 
 ```powershell
 Set-Location 'D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange'

@@ -165,7 +165,25 @@
   - 외부 URL·전화번호·이메일·SNS ID 차단 필터 단위 테스트(공백/치환 우회 포함).
   - 차단 후 상호 노출·전송 거부 테스트 및 관리자 감사 로그 기록 테스트.
 - **정기 점검**: 월 1회 `npm audit` 및 의존성 보안 업데이트 확인.
-- **Slice 1 의존성 점검**: `npm audit`에서 9건(중간 2, 높음 5, 치명적 2), `npm audit --omit=dev`에서 6건(중간 1, 높음 5)이 보고되었습니다. 프로덕션 의존성 점검에는 Next.js의 PostCSS 및 Prisma CLI(Prisma Client의 선택적 피어 의존성) 경로가 포함됩니다. 현재 메이저 범위의 수정 릴리스가 확인되지 않아 Next.js 16, Prisma 7 및 Vitest 4 업데이트와 호환성 검증은 별도 PR로 진행합니다.
+
+### Slice 2 전 의존성 보안 업데이트
+
+| 의존성 | 업데이트 전 | 업데이트 후 |
+|---|---|---|
+| Next.js / `eslint-config-next` | 15.5.31 | 16.5.3 |
+| Next.js 내부 PostCSS | 8.4.31 | 8.5.23 |
+| Prisma CLI / `@prisma/client` | 6.19.3 | 7.10.1 |
+| `@prisma/config`의 `deepmerge-ts` | 7.1.5 | 8.0.2 |
+| `@prisma/config`의 `effect` | 3.21.0 | 3.22.6 (override) |
+| Prisma CLI의 `mysql2` | 해당 없음 | 3.25.0 (override) |
+| Vitest | 3.2.7 | 4.1.12 |
+
+| 검사 | 업데이트 전 | 업데이트 후 |
+|---|---|---|
+| `npm audit` | 9건 (중간 2, 높음 5, 치명적 2) | 0건 |
+| `npm audit --omit=dev` | 6건 (중간 1, 높음 5) | 0건 |
+
+Prisma가 수정 버전을 직접 사용하면 `effect` 및 `mysql2`의 override를 제거하고 두 가지 감사를 다시 실행합니다.
 
 ---
 
