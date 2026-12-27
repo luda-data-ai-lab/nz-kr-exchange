@@ -1,0 +1,166 @@
+# 뉴질랜드-한국 학생 언어교환 플랫폼 개발·운영 가이드 (`DEVIN.md`)
+
+> 상태: 승인됨 — Slice 0 진행 중<br>
+> 저장소: `luda-data-ai-lab/NZ-kr-exchange`<br>
+> James 로컬 경로: `D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange`<br>
+> 운영 서버 경로: `/home/ubuntu/NZ-kr-exchange` (Ubuntu EC2, `pm2` + `nginx` + `certbot`, `ludaresearch.org` 서브도메인)
+
+---
+
+## 1. 개발 및 협업 원칙
+
+1. **브랜치 및 PR 규칙**
+   - 모든 PR은 `main` 브랜치를 타깃으로 합니다.
+   - **1 슬라이스 = 1 PR** 원칙을 지킵니다. 스택 PR(stacked PR)은 금지합니다(James가 승인한 통합 브랜치 제외).
+   - **머지는 James만 수행**합니다. 봇이나 하위 세션은 머지하지 않습니다.
+   - 진행 보고 시 **슬라이스 번호와 PR 번호/링크**를 함께 명시합니다.
+2. **매뉴얼 동시 갱신**
+   - 기능을 추가하거나 변경하는 모든 PR은 한국어(`docs/manual-ko.md`) 및 영어(`docs/manual-en.md`) 사용자 매뉴얼을 같은 PR에서 함께 업데이트합니다.
+   - 매뉴얼은 앱 메뉴에서 바로 열 수 있어야 합니다.
+3. **관리자 편집 가능 설계**
+   - 운영 중 바뀔 수 있는 문구, URL, 공지, 대화 주제 카드, 금칙어/연락처 필터, 기능 플래그, 레이트 리밋은 DB 기반 관리자 설정에서 읽어옵니다.
+4. **레이아웃 변경 절차**
+   - 주요 화면 레이아웃 변경 시 **2종 목업(각 데스크톱 + 모바일 스크린샷)**을 먼저 제시해 James의 A/B 선택을 받은 뒤 커밋합니다.
+5. **시크릿 및 Mock 원칙**
+   - `.env.example`에는 플레이스홀더만 넣습니다. 실제 키는 James가 `.env`에 직접 입력합니다.
+   - 개발 및 테스트는 외부 키 없이 동작하는 **Mock Provider**를 기본 사용합니다.
+   - 시크릿은 커밋, 로그, 채팅 어디에도 노출하지 않습니다.
+
+---
+
+## 2. 로컬 실행 가이드 (Windows PowerShell)
+
+James의 로컬 환경 기준입니다. 모든 명령은 PowerShell 문법(`;` 구분자, `$env:...`)을 사용합니다.
+
+Slice 0은 Node.js 22를 사용하며, PostgreSQL과 외부 서비스 키 없이 Mock 모드로 실행할 수 있습니다. 기존 `.env`가 있다면 파일 복사 단계는 건너뜁니다.
+
+```powershell
+cd D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange; Copy-Item .env.example .env
+npm ci
+$env:MOCK_MODE="true"; npm run dev
+```
+
+- **로컬 앱 접속 URL**: `http://localhost:3000`
+- **Slice 0 상태 확인 URL**: `http://localhost:3000/api/health`
+- 아래 관리자 및 앱 내 매뉴얼 URL은 후속 슬라이스에서 구현합니다. 초기 매뉴얼은 [한국어](docs/manual-ko.md) / [영어](docs/manual-en.md) 문서를 참고하세요.
+- **관리자(보호자) 화면 URL**: `http://localhost:3000/admin`
+- **사용자 매뉴얼 URL**:
+  - 한국어: `http://localhost:3000/manual/ko`
+  - 영어: `http://localhost:3000/manual/en`
+
+Prisma 마이그레이션 및 개발 시드 데이터가 구현된 뒤에는 로컬 PostgreSQL을 준비하고 다음 명령을 사용합니다.
+
+```powershell
+$env:MOCK_MODE="true"; npx prisma migrate dev; npx prisma db seed
+```
+
+### 테스트 및 검증 명령 (PowerShell)
+
+```powershell
+cd D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange; $env:MOCK_MODE="true"; npm run lint; npm run typecheck; npm test
+```
+
+---
+
+## 3. 환경변수 (`.env.example` 플레이스홀더)
+
+실제 값은 `.env`에만 설정하며 `.gitignore`에 `.env`를 포함합니다.
+
+```dotenv
+# App
+APP_URL="http://localhost:3000"
+PORT="3000"
+NODE_ENV="development"
+
+# Database
+DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/nz_kr_exchange?schema=public"
+
+# Session / Auth
+SESSION_SECRET="REPLACE_WITH_32_CHAR_RANDOM_SECRET"
+AUTH_PROVIDER="mock" # mock | local
+
+# Providers (dev/test uses mock)
+MOCK_MODE="true"
+MAIL_PROVIDER="mock" # mock | smtp
+MODERATION_PROVIDER="mock" # mock | external
+
+# Safety Feature Flags (defaults; overridable in Admin)
+ENABLE_FILE_UPLOADS="false"
+ENABLE_VOICE_CLIPS="false"
+
+# Optional External Keys (leave placeholder in .env.example)
+SMTP_HOST="smtp.example.com"
+SMTP_USER="REPLACE_WITH_SMTP_USER"
+SMTP_PASS="REPLACE_WITH_SMTP_PASS"
+```
+
+---
+
+## 4. PR 슬라이스 로드맵 (1 Slice = 1 PR)
+
+각 슬라이스는 독립적으로 리뷰·머지·배포 가능한 최소 단위입니다.
+
+| Slice | PR 목표 | 주요 포함 범위 | 테스트 / 매뉴얼 |
+|---|---|---|---|
+| **Slice 0** | 프로젝트 부트스트랩 및 문서 초기화 | Next.js + TypeScript + Tailwind + Prisma 초기 구성, `.env.example`, `SPEC.md`/`DEVIN.md`/`SECURITY.md`, `robots.txt`(`Disallow: /`), CI(lint/typecheck/test) | 헬스체크 API 테스트, 초기 KR/EN 매뉴얼 스캐폴드 |
+| **Slice 1** | 다국어(KR/EN) 앱 셸 및 매뉴얼 메뉴 | 헤더·네비게이션, KR/EN 언어 전환, 앱 메뉴 내 KR/EN 매뉴얼 뷰어(`/manual/ko`, `/manual/en`), 비공개 랜딩 화면 | 언어 전환 테스트, 매뉴얼 접근 가이드 |
+| **Slice 2** | 초대 코드·관리자 승인제 인증 및 Mock 로그인 | 초대 코드(SHA-256 해시 저장) 검증 가입 신청(`PENDING`, 반복 신청 차단), 관리자 승인(`APPROVED` + 법정대리인 동의 `AuditLog`), `ADMIN` MFA(TOTP), DB 세션 즉시 무효화 및 임시 비밀번호 복구, `MOCK_MODE` 시드(운영 실행 차단) | 미승인/만료 초대코드·세션 즉시 무효화 테스트, 가입/승인 매뉴얼 |
+| **Slice 3** | 관리자 설정·초대·그룹 관리 콘솔 | `/admin/settings`(문구/URL/공지/금칙어/플래그), `/admin/invites`(초대 코드 발급·회수), `/admin/members`(승인·정지·그룹 배정), 감사 로그 | RBAC·감사 로그 테스트, 관리자/보호자 매뉴얼 |
+| **Slice 4** | 최소 프로필(닉네임·아바타·타임존) | 닉네임·프리셋 아바타·언어/레벨·관심사 프리셋·NZ/KR 타임존 변환(DST 대응), PII 필드 원천 미수집 검증 | 타임존 변환·PII 미노출 테스트, 프로필 매뉴얼 |
+| **Slice 5** | 콘텐츠 안전 필터 (링크·연락처·금칙어 차단) | 서버 측 NFKC 정규화·구분자 제거 기반 URL/전화번호/이메일/메신저 ID/금칙어 감지 및 전송 차단 모듈, 관리자 플래그 큐 적재 | 필터 회귀 테스트(정규화·우회 패턴 포함), 안전 수칙 매뉴얼 |
+| **Slice 6** | KR/EN 대화 주제 카드 및 표현·단어 퀴즈 | 일일/주간 주제 카드(KR/EN 질문+문장 틀), 표현 카드, 미니 퀴즈, 관리자 주제/퀴즈 편집 UI | 퀴즈 채점·권한 테스트, 학습 기능 매뉴얼 |
+| **Slice 7** | 비동기 메시지 및 교환일기(교정 메모) | 초대된 그룹/짝꿍 내 비동기 스레드 메시지, 교환일기 작성·응원·표현 교정 메모, 양측 현지 시각 표기, 콘텐츠 안전 필터 연동 | 그룹 격리·필터·레이트 리밋 테스트, 메시지/일기 매뉴얼 |
+| **Slice 8** | 신고·차단 및 보호자 모니터링 큐 | 메시지/일기/회원 즉시 신고(불변 증거 스냅샷) 및 양방향 차단, `/admin/safety` 모니터링 큐, 원클릭 계정 정지 | 차단 격리·스냅샷·정지 테스트, 신고/차단 매뉴얼 |
+| **Slice 9** | 가벼운 음성 클립(선택, 기능 플래그) 및 보안 하드닝 | `ENABLE_VOICE_CLIPS` 플래그 기반 짧은 음성 클립(최대 30초, 기본 OFF), CSP/보안 헤더, `SECURITY.md` 체크리스트 E2E 검증 | 보안 회귀 테스트, 음성/안전 매뉴얼 |
+| **Slice 10** | EC2 운영 배포 설정 | `ecosystem.config.cjs`(pm2), 배포 가이드 정리, Nginx/Certbot 체크리스트 | 프로덕션 빌드 검증, 운영 배포 매뉴얼 |
+
+---
+
+## 5. 운영 배포 가이드 (Ubuntu EC2)
+
+> **중요 규칙**: Nginx 설정을 수정하기 전에 반드시 James에게 현재 서버의 Nginx 설정을 출력하도록 요청하고, 그 출력을 확인한 뒤 다음 단계를 진행합니다.
+
+### 5.1 서버 기본 경로
+- 앱 디렉터리: `/home/ubuntu/NZ-kr-exchange`
+- 프로세스 매니저: `pm2` (앱 이름: `nz-kr-exchange`, 내부 포트: `127.0.0.1:3000` 또는 미사용 포트 배정)
+- 리버스 프록시: `nginx` (`/etc/nginx/sites-available/nzkr.ludaresearch.org` → `/etc/nginx/sites-enabled/`)
+- TLS 인증서: `certbot --nginx -d nzkr.ludaresearch.org`
+
+### 5.2 배포 절차 (순서대로 실행)
+1. **코드 배치 및 환경변수 설정**
+   ```bash
+   cd /home/ubuntu
+   git clone git@github.com:luda-data-ai-lab/NZ-kr-exchange.git
+   cd /home/ubuntu/NZ-kr-exchange
+   cp .env.example .env
+   # James가 .env에 실제 운영 값 입력 (MOCK_MODE="false", 실제 DATABASE_URL, SESSION_SECRET 등)
+   ```
+2. **의존성 설치, 마이그레이션, 빌드**
+   ```bash
+   cd /home/ubuntu/NZ-kr-exchange
+   npm ci
+   npx prisma migrate deploy
+   # 주의: 운영 DB에서는 개발용 prisma db seed를 실행하지 않음 (NODE_ENV=production에서 차단)
+   npm run build
+   ```
+3. **pm2 등록 및 기동**
+   ```bash
+   cd /home/ubuntu/NZ-kr-exchange
+   pm2 start ecosystem.config.cjs
+   pm2 save
+   ```
+4. **현재 Nginx 설정 확인 (수정 전 필수 대기)**
+   - James에게 아래 명령 실행 결과를 요청하고 출력을 확인한 뒤 Nginx 설정 파일을 작성/수정합니다.
+   ```bash
+   ls -la /etc/nginx/sites-enabled/
+   sudo nginx -T
+   ```
+5. **Nginx 사이트 등록 및 TLS 발급**
+   - 기존 `ludaresearch.org` 서브도메인 및 포트 충돌 확인 후 `/etc/nginx/sites-available/nzkr.ludaresearch.org` 작성 및 심볼릭 링크 생성.
+   ```bash
+   sudo nginx -t
+   sudo systemctl reload nginx
+   sudo certbot --nginx -d nzkr.ludaresearch.org
+   ```
+6. **배포 후 검증**
+   - `https://nzkr.ludaresearch.org` 접속 확인(비로그인 시 내부 데이터 미노출, `robots.txt` 확인), KR/EN 전환 및 매뉴얼 링크 확인, `pm2 logs nz-kr-exchange --lines 50`으로 에러/시크릿 미노출 확인.
