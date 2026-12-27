@@ -1,9 +1,11 @@
 # 뉴질랜드-한국 학생 언어교환 플랫폼 개발·운영 가이드 (`DEVIN.md`)
 
-> 상태: Slice 2 구현<br>
+> 상태: Slice 3 구현 (관리자 설정·초대·그룹 관리)<br>
 > 저장소: `luda-data-ai-lab/NZ-kr-exchange`<br>
 > James 로컬 경로: `D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange`<br>
 > 운영 서버 경로: `/home/ubuntu/NZ-kr-exchange` (Ubuntu EC2, `pm2` + `nginx` + `certbot`, `ludaresearch.org` 서브도메인)
+
+Slice 3에서 신규 가입 일시중단과 로그인·가입 레이트 리밋이 적용됩니다. 금칙어와 음성 클립 설정은 저장만 하며, 필터와 음성 기능은 후속 슬라이스에 포함됩니다.
 
 ---
 
@@ -59,7 +61,7 @@ npm run dev
 
 ```powershell
 cd D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange; $env:MOCK_MODE="true"; npm run lint; npm run typecheck; npm test
-npm audit; npx prisma validate; npm run build
+npm audit; npm audit --omit=dev; npx prisma validate; npm run build
 ```
 
 PostgreSQL 17 동시성 검증에는 매번 새 로컬 테스트 DB를 사용합니다(테스트가 데모 회원을 정지시킵니다). 위의 로컬 마이그레이션·시드와 빌드를 실행한 후 테스트 DB URL, `MOCK_MODE="false"`, 실제 테스트용 `SESSION_SECRET`, `APP_URL="http://127.0.0.1:3003"`로 `npm run start -- --port 3003`을 실행합니다. 두 번째 PowerShell에서 같은 테스트 DB URL을 설정하고 다음을 실행합니다.
@@ -136,7 +138,7 @@ SMTP_PASS="REPLACE_WITH_SMTP_PASS"
 
 ### 5.2 배포 절차 (순서대로 실행)
 
-운영에서는 데모 시드를 실행할 수 없습니다. 첫 관리자와 초대 코드는 제한된 권한의 DB 운영자가 별도로 준비해야 합니다. 실제 비밀번호·TOTP 키와 초대 코드 원문은 저장소나 로그에 남기지 마세요. 관리자 행에는 bcrypt(cost 12+) 비밀번호 해시, 승인 상태, `ADMIN` 역할과 인증 앱에 설정한 TOTP 키(16진수)를 등록합니다. TOTP 키는 DB 평문이므로 DB 및 백업 접근을 제한합니다. 초대 코드의 원문은 128비트 이상의 난수로 만들고 DB에는 SHA-256 해시만 저장합니다. `APP_URL`은 외부 HTTPS 주소로 설정하며, Nginx가 클라이언트의 `X-Real-IP`를 실제 클라이언트 IP로 덮어써야 합니다.
+운영에서는 데모 시드를 실행할 수 없습니다. 첫 관리자는 제한된 권한의 DB 운영자가 별도로 준비해야 합니다. 실제 비밀번호·TOTP 키와 초대 코드 원문은 저장소나 로그에 남기지 마세요. 관리자 행에는 bcrypt(cost 12+) 비밀번호 해시, 승인 상태, `ADMIN` 역할과 인증 앱에 설정한 TOTP 키(16진수)를 등록합니다. TOTP 키는 DB 평문이므로 DB 및 백업 접근을 제한합니다. 이후 관리자가 로그인해 그룹과 초대 코드를 생성합니다. 초대 코드 원문은 발급 시 한 번만 표시되며 DB에는 SHA-256 해시만 저장합니다. `APP_URL`은 외부 HTTPS 주소로 설정하며, Nginx가 클라이언트의 `X-Real-IP`를 실제 클라이언트 IP로 덮어써야 합니다.
 
 1. **코드 배치 및 환경변수 설정**
    ```bash

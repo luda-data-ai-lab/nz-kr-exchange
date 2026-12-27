@@ -3,16 +3,19 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { avatars, type SafeUser } from "../lib/auth/public";
+import { avatars, type PublicSettings, type SafeUser } from "../lib/auth/public";
 import { authMessage, authRequest } from "./auth-client";
 import { useLocale } from "./LocaleProvider";
 
-export function AppHeader({ user }: { user: SafeUser | null }) {
+export function AppHeader({ user, settings }: { user: SafeUser | null; settings: PublicSettings }) {
   const { locale, messages, setLocale } = useLocale();
   const router = useRouter();
   const [logoutError, setLogoutError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
   const t = messages.auth;
+  const serviceName = locale === "ko" ? settings.serviceNameKo : settings.serviceNameEn;
+  const announcement = locale === "ko" ? settings.announcementKo : settings.announcementEn;
+  const safetyNotice = locale === "ko" ? settings.safetyNoticeKo : settings.safetyNoticeEn;
 
   async function logout() {
     setLoggingOut(true);
@@ -31,14 +34,15 @@ export function AppHeader({ user }: { user: SafeUser | null }) {
   return (
     <header className="border-b border-slate-200 bg-white">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4 sm:px-8">
-        <Link className="font-bold tracking-tight text-teal-900" href="/" lang="en">
-          NZ-KR Exchange
+        <Link className="max-w-full break-words font-bold tracking-tight text-teal-900" href="/">
+          {serviceName}
         </Link>
         <nav aria-label={messages.navLabel} className="order-last flex w-full flex-wrap items-center gap-x-4 gap-y-2 text-sm font-medium sm:order-none sm:w-auto">
           <Link className="hover:underline" href="/">{messages.home}</Link>
           <Link className="hover:underline" href={`/manual/${locale}`}>{messages.manual}</Link>
           <Link className="hover:underline" href="/manual/ko" lang="ko">{messages.manualKo}</Link>
           <Link className="hover:underline" href="/manual/en" lang="en">{messages.manualEn}</Link>
+          {settings.helpUrl && <a className="hover:underline" href={settings.helpUrl}>{messages.admin.helpLink}</a>}
           {user ? (
             <>
               <span className="break-all text-teal-950">
@@ -72,6 +76,14 @@ export function AppHeader({ user }: { user: SafeUser | null }) {
           ))}
         </div>
       </div>
+      {(announcement || safetyNotice) && (
+        <div className="border-t border-teal-100 bg-teal-50 text-teal-950">
+          <div className="mx-auto max-w-6xl space-y-2 px-5 py-3 text-sm sm:px-8">
+            {announcement && <p className="whitespace-pre-line break-words"><strong>{messages.admin.announcement}: </strong>{announcement}</p>}
+            {safetyNotice && <p className="whitespace-pre-line break-words"><strong>{messages.admin.safetyNotice}: </strong>{safetyNotice}</p>}
+          </div>
+        </div>
+      )}
     </header>
   );
 }

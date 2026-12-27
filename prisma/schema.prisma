@@ -38,6 +38,49 @@ model User {
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
   sessions              Session[]
+  groupMemberships      GroupMembership[]
+}
+
+model Group {
+  id          String            @id @default(cuid())
+  name        String            @unique
+  description String
+  createdById String
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  memberships GroupMembership[]
+}
+
+model GroupMembership {
+  id           String   @id @default(cuid())
+  groupId      String
+  group        Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignedById String
+  createdAt    DateTime @default(now())
+
+  @@unique([groupId, userId])
+  @@index([userId])
+}
+
+model AppSettings {
+  id                String   @id @default("default")
+  serviceNameKo     String   @default("NZ-KR 학생 언어교환")
+  serviceNameEn     String   @default("NZ-KR Student Exchange")
+  announcementKo    String   @default("")
+  announcementEn    String   @default("")
+  safetyNoticeKo    String   @default("")
+  safetyNoticeEn    String   @default("")
+  helpUrl           String   @default("")
+  blockedKeywords   String[] @default([])
+  signupsPaused     Boolean  @default(false)
+  enableVoiceClips  Boolean  @default(false)
+  enableFileUploads Boolean  @default(false)
+  loginRateLimit    Int      @default(10)
+  signupRateLimit   Int      @default(5)
+  updatedById       String?
+  updatedAt         DateTime @updatedAt
 }
 
 model InviteCode {

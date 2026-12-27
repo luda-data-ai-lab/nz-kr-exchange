@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { sessionCookie } from "./http";
 import { authService, AuthError } from "./service";
 
@@ -16,4 +17,12 @@ export const currentUser = cache(async () => {
     if (error instanceof AuthError) return null;
     throw error;
   }
+});
+
+export const currentAdmin = cache(async () => {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  if (user.mustChangePassword) redirect("/change-password");
+  if (user.role !== "ADMIN") redirect("/");
+  return user;
 });

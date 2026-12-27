@@ -1,4 +1,5 @@
 import { digest, hashPassword } from "./credentials";
+import { defaultSettings } from "./public";
 
 export const demoPassword = "Demo-only-NZKR-2026";
 export const demoInvite = "NZKR-MOCK-2026-INVITE";
@@ -32,5 +33,14 @@ export async function demoData() {
     approvedAt: index === 5 ? null : now, approvedById: index === 5 ? null : "demo-0",
     createdAt: now, updatedAt: now,
   }));
-  return { inviteCode, users };
+  const group = {
+    id: "demo-group", name: inviteCode.groupName, description: "",
+    createdById: "demo-0", createdAt: now, updatedAt: now,
+  };
+  const memberships = users.filter(({ role, status }) => role === "MEMBER" && status === "APPROVED")
+    .map(({ id }) => ({
+      id: `group-${id}`, groupId: group.id, userId: id, assignedById: "demo-0", createdAt: now,
+    }));
+  const settings = { ...defaultSettings, id: "default", updatedById: null, updatedAt: now };
+  return { inviteCode, users, group, memberships, settings };
 }

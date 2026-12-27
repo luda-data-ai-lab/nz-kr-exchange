@@ -1,0 +1,38 @@
+"use client";
+
+import type { AdminOverview as Overview, SafeUser } from "../lib/auth/public";
+import { useLocale } from "./LocaleProvider";
+
+export function AdminOverview({ initial, admin }: { initial: Overview; admin: SafeUser }) {
+  const { locale, messages: { auth: t, admin: a } } = useLocale();
+  const auditNames: Record<string, string> = {
+    APPROVE: t.approve, REJECT: t.reject, SUSPEND: t.suspend, TEMP_PASSWORD: t.tempPassword,
+    REVOKE_SESSIONS: t.revokeSessions, MFA_VERIFIED: t.mfa, PASSWORD_CHANGED: t.changePassword,
+    INVITE_CREATED: a.inviteCreated, INVITE_REVOKED: a.inviteRevoked, SETTINGS_UPDATED: a.settingsUpdated,
+    GROUP_CREATED: a.groupCreated, GROUP_MEMBER_ADDED: a.groupMemberAdded, GROUP_MEMBER_REMOVED: a.groupMemberRemoved,
+  };
+  const date = new Intl.DateTimeFormat(locale, {
+    year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+    timeZone: "UTC", timeZoneName: "short",
+  });
+  const names = new Map([admin, ...initial.members].map(({ id, nickname }) => [id, nickname]));
+  return (
+    <>
+      <h1 className="text-3xl font-bold text-teal-950">{a.overview}</h1>
+      <p className="mt-3">{a.memberCount}: {initial.members.length}</p>
+      <h2 className="mb-4 mt-8 text-xl font-bold">{t.audit}</h2>
+      {!initial.audit.length && <p>{t.noAudit}</p>}
+      <ul className="space-y-2 text-sm">
+        {initial.audit.map((record) => (
+          <li key={record.id} className="break-words rounded-lg border border-slate-200 bg-white p-3">
+            <time dateTime={record.createdAt}>{date.format(new Date(record.createdAt))}</time>
+            {" · "}{auditNames[record.action] ?? record.action}
+            {" · "}{names.get(record.actorId) ?? record.actorId}
+            {record.actorId !== record.targetUserId && <> → {names.get(record.targetUserId) ?? record.targetUserId}</>}
+            {record.resource && <> · {record.resource}</>}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
