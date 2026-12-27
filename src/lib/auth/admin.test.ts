@@ -119,6 +119,29 @@ it("issues an invite once, stores only its hash, assigns its group on approval a
   expect(JSON.stringify(await repository.transaction((tx) => tx.recentAudit()))).not.toContain(code);
 });
 
+it("preserves an exact legacy invite group name even when a trimmed name also exists", async () => {
+  const token = tokens.admin;
+  const legacy = await repository.transaction((tx) => tx.addGroup({
+    name: " Conversation ", description: "", createdAt: now, updatedAt: now, createdById: "demo-0",
+  }));
+  await service.createGroup(token, { name: "Conversation" });
+  const requestInvite = (groupName: string) => issueInvite(request(token, {
+    label: "Legacy invite", groupName, maxUses: 1, expiresInDays: 7,
+  }));
+  const issued = await requestInvite(legacy.name);
+  expect(issued.status).toBe(201);
+  const { invite, code } = await issued.json();
+  expect(invite.groupName).toBe(legacy.name);
+  await signup("legacy_member", code);
+  const pending = (await service.overview(token)).members.find(({ nickname }) => nickname === "legacy_member")!;
+  await service.manage(token, pending.id, "approve", { guardianConsentConfirmed: true });
+  expect((await service.overview(token)).members.find(({ id }) => id === pending.id)?.groups)
+    .toEqual([{ id: legacy.id, name: legacy.name }]);
+  const fallback = await requestInvite("Conversation  ");
+  expect(fallback.status).toBe(201);
+  expect(await fallback.json()).toMatchObject({ invite: { groupName: "Conversation" } });
+});
+
 it("validates settings, normalizes keywords, applies the pause and uses the adjusted auth limits", async () => {
   const token = tokens.admin;
   expect(await (await settings(request(token))).json()).toEqual({ ...defaultSettings, updatedAt: demo.settings.updatedAt.toISOString() });

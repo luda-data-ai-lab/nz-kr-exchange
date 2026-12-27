@@ -366,12 +366,18 @@ export class AuthService {
   async createInvite(token: string | undefined, body: Record<string, unknown>) {
     return this.adminTransaction(token, async (tx, admin, now) => {
       const label = settingText(body.label, 80, true);
-      const groupName = settingText(body.groupName, 80, true);
+      const requestedName = body.groupName;
+      if (typeof requestedName !== "string" || requestedName.includes("\0")) fail(400, "INVALID_INPUT");
       const maxUses = boundedInt(body.maxUses, 1, 100);
       const expiresInDays = boundedInt(body.expiresInDays, 1, 90);
-      if (!await tx.groupByName(groupName)) fail(404, "GROUP_NOT_FOUND");
+      let group = requestedName ? await tx.groupByName(requestedName) : null;
+      if (!group) {
+        const name = settingText(requestedName, 80, true);
+        if (name !== requestedName) group = await tx.groupByName(name);
+      }
+      if (!group) fail(404, "GROUP_NOT_FOUND");
       const code = randomCredential();
-      const invite = await tx.addInvite({ label, groupName, maxUses, codeHash: digest(code),
+      const invite = await tx.addInvite({ label, groupName: group.name, maxUses, codeHash: digest(code),
         expiresAt: new Date(now.getTime() + day * expiresInDays), createdAt: now, createdById: admin.id });
       await tx.addAudit({ actorId: admin.id, targetUserId: admin.id, action: "INVITE_CREATED",
         reason: "INVITE_MANAGEMENT", metadata: { inviteId: invite.id, resource: label }, createdAt: now });
