@@ -26,6 +26,7 @@ export const defaultSettings = {
 };
 
 export type AdminSettings = typeof defaultSettings;
+export type AdminSettingsSnapshot = AdminSettings & { updatedAt: string };
 export type PublicSettings = Pick<AdminSettings, "serviceNameKo" | "serviceNameEn" |
   "announcementKo" | "announcementEn" | "safetyNoticeKo" | "safetyNoticeEn" | "helpUrl">;
 

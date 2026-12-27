@@ -1,8 +1,8 @@
 import { createHmac } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import type { AuditLog, Group, InviteCode, Session, User } from "@prisma/client";
+import type { AppSettings, AuditLog, Group, InviteCode, Session, User } from "@prisma/client";
 import { digest, hashPassword, randomCredential, verifyPassword } from "./credentials";
-import { avatars, type AdminAction, type AdminGroup, type AdminInvite, type AdminOverview, type AdminSettings,
+import { avatars, type AdminAction, type AdminGroup, type AdminInvite, type AdminOverview, type AdminSettings, type AdminSettingsSnapshot,
   type PublicSettings, type SafeUser } from "./public";
 import { getAuthRepository, type AuthRepository, type AuthTransaction } from "./repository";
 import { verifyTotp } from "./totp";
@@ -62,10 +62,10 @@ function publicSettings({
   return { serviceNameKo, serviceNameEn, announcementKo, announcementEn, safetyNoticeKo, safetyNoticeEn, helpUrl };
 }
 
-function safeSettings(settings: AdminSettings): AdminSettings {
+function safeSettings(settings: AppSettings): AdminSettingsSnapshot {
   const { blockedKeywords, signupsPaused, enableVoiceClips, loginRateLimit, signupRateLimit } = settings;
   return { ...publicSettings(settings), blockedKeywords, signupsPaused, enableVoiceClips, enableFileUploads: false,
-    loginRateLimit, signupRateLimit };
+    loginRateLimit, signupRateLimit, updatedAt: settings.updatedAt.toISOString() };
 }
 
 function settingText(value: unknown, max: number, required = false) {
@@ -347,7 +347,12 @@ export class AuthService {
 
   async updateSettings(token: string | undefined, body: Record<string, unknown>) {
     return this.adminTransaction(token, async (tx, admin, now) => {
-      const settings = await tx.saveSettings(settingsInput(body), admin.id, now);
+      const current = await tx.readSettings();
+      if (body.expectedUpdatedAt !== undefined && body.expectedUpdatedAt !== current.updatedAt.toISOString()) {
+        fail(409, "SETTINGS_CONFLICT");
+      }
+      const updatedAt = new Date(Math.max(now.getTime(), current.updatedAt.getTime() + 1));
+      const settings = await tx.saveSettings(settingsInput(body), admin.id, updatedAt);
       await tx.addAudit({ actorId: admin.id, targetUserId: admin.id, action: "SETTINGS_UPDATED",
         reason: "ADMIN_CONFIGURATION", createdAt: now });
       return safeSettings(settings);

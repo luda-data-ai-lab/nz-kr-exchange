@@ -119,6 +119,7 @@
     },
     "errors": {
       "SIGNUPS_PAUSED": "New signups are temporarily paused.",
+      "SETTINGS_CONFLICT": "Settings changed since you opened this page. Reload it and reapply your changes.",
       "INVALID_HELP_URL": "Enter a valid HTTP or HTTPS help URL, or leave it blank.",
       "GROUP_NOT_FOUND": "This group could not be found.",
       "GROUP_NAME_UNAVAILABLE": "A group with this name already exists.",

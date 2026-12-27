@@ -121,7 +121,7 @@ it("issues an invite once, stores only its hash, assigns its group on approval a
 
 it("validates settings, normalizes keywords, applies the pause and uses the adjusted auth limits", async () => {
   const token = tokens.admin;
-  expect(await (await settings(request(token))).json()).toEqual(defaultSettings);
+  expect(await (await settings(request(token))).json()).toEqual({ ...defaultSettings, updatedAt: demo.settings.updatedAt.toISOString() });
   for (const helpUrl of ["javascript:alert(1)", "data:text/html,x", "//example.org", "https://user:password@example.org"]) {
     expect(await (await saveSettings(request(token, { ...defaultSettings, helpUrl }))).json()).toEqual({ error: "INVALID_HELP_URL" });
   }
@@ -132,7 +132,7 @@ it("validates settings, normalizes keywords, applies the pause and uses the adju
   const submitted = { ...defaultSettings, helpUrl: "https://example.org/help", announcementKo: "안내",
     blockedKeywords: [" Spam  ", "spam", " "], signupsPaused: true, enableFileUploads: true, loginRateLimit: 3, signupRateLimit: 1 };
   expect(await (await saveSettings(request(token, submitted))).json()).toEqual({
-    ...submitted, blockedKeywords: ["spam"], enableFileUploads: false,
+    ...submitted, blockedKeywords: ["spam"], enableFileUploads: false, updatedAt: expect.any(String),
   });
   expect(await service.publicSettings()).toMatchObject({ announcementKo: "안내", helpUrl: submitted.helpUrl });
   expect(await service.publicSettings()).not.toHaveProperty("signupsPaused");
@@ -148,6 +148,26 @@ it("validates settings, normalizes keywords, applies the pause and uses the adju
   await expect(service.login({ nickname: "kiwi_mia", password: demoPassword }, "192.0.2.2"))
     .rejects.toMatchObject({ code: "RATE_LIMITED" });
   expect((await service.overview(token)).audit.map(({ action }) => action)).toEqual(["SETTINGS_UPDATED", "SETTINGS_UPDATED"]);
+});
+
+it("rejects a stale settings save without overwriting or auditing it", async () => {
+  const token = tokens.admin;
+  const { updatedAt, ...initial } = await (await settings(request(token))).json();
+  const save = (expectedUpdatedAt: string, changes: object) =>
+    saveSettings(request(token, { ...initial, ...changes, expectedUpdatedAt }));
+  const first = await save(updatedAt, { announcementEn: "First tab" });
+  expect(first.status).toBe(200);
+  const firstSaved = await first.json();
+  expect(firstSaved.updatedAt).not.toBe(updatedAt);
+  const stale = await save(updatedAt, { signupsPaused: true });
+  expect(stale.status).toBe(409);
+  expect(await stale.json()).toEqual({ error: "SETTINGS_CONFLICT" });
+  expect(await (await settings(request(token))).json()).toEqual(firstSaved);
+  expect((await service.overview(token)).audit.map(({ action }) => action)).toEqual(["SETTINGS_UPDATED"]);
+  const next = await save(firstSaved.updatedAt, { ...firstSaved, signupsPaused: true });
+  expect(next.status).toBe(200);
+  expect(await next.json()).toMatchObject({ announcementEn: "First tab", signupsPaused: true,
+    updatedAt: new Date(Date.parse(firstSaved.updatedAt) + 1).toISOString() });
 });
 
 it("lists groups and audits successful assignment and removal for approved members only", async () => {

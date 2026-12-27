@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import type { AdminSettings } from "../lib/auth/public";
+import type { AdminSettings, AdminSettingsSnapshot } from "../lib/auth/public";
 import { authMessage, authRequest } from "./auth-client";
 import { useLocale } from "./LocaleProvider";
 
@@ -12,7 +12,7 @@ const localizedFields = [
   ["safetyNoticeKo", "safetyNoticeEn", "safetyNotice"],
 ] as const;
 
-export function AdminSettingsForm({ initial }: { initial: AdminSettings }) {
+export function AdminSettingsForm({ initial }: { initial: AdminSettingsSnapshot }) {
   const { messages: { auth: t, admin: a } } = useLocale();
   const router = useRouter();
   const [settings, setSettings] = useState(initial);
@@ -33,8 +33,9 @@ export function AdminSettingsForm({ initial }: { initial: AdminSettings }) {
     setSaved(false);
     setError("");
     try {
-      const result = await authRequest<AdminSettings>("/api/admin/settings", {
-        ...settings, blockedKeywords: keywords.split("\n").map((entry) => entry.trim()).filter(Boolean),
+      const { updatedAt, ...values } = settings;
+      const result = await authRequest<AdminSettingsSnapshot>("/api/admin/settings", {
+        ...values, expectedUpdatedAt: updatedAt, blockedKeywords: keywords.split("\n").map((entry) => entry.trim()).filter(Boolean),
       });
       setSettings(result);
       setKeywords(result.blockedKeywords.join("\n"));
