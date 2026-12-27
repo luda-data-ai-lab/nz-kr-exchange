@@ -89,6 +89,19 @@ describe("closed signup and approval", () => {
 });
 
 describe("session and administrator security", () => {
+  it.each(["kiwi_mia", "admin_james"])("limits failed logins for %s without locking out another IP", async (nickname) => {
+    const { service } = fixture();
+    const firstIp = "192.0.2.1";
+    for (let attempt = 0; attempt < 10; attempt++) {
+      await expect(service.login({ nickname, password: "incorrect" }, firstIp))
+        .rejects.toMatchObject({ code: "INVALID_CREDENTIALS" });
+    }
+    await expect(service.login({ nickname, password: demoPassword }, firstIp))
+      .rejects.toMatchObject({ code: "RATE_LIMITED" });
+    await expect(service.login({ nickname, password: demoPassword }, "192.0.2.2"))
+      .resolves.toMatchObject({ user: { nickname }, mfaRequired: nickname === "admin_james" });
+  }, 15_000);
+
   it("denies guests and non-admins, and returns a safelisted DTO", async () => {
     const { service, login } = fixture();
     await expect(service.overview(undefined)).rejects.toMatchObject({ status: 401 });

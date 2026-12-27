@@ -139,7 +139,7 @@ export class AuthService {
   async login(body: Record<string, unknown>, ip: string, previousToken?: string) {
     const nickname = nicknameOf(body.nickname);
     const password = text(body.password, 72);
-    await this.rateLimit("login", ip, nickname, 10);
+    await this.rateLimit("login", ip, `${ip}:${nickname}`, 10);
     const checked = await this.repository.transaction((tx) => tx.userByNickname(nickname));
     if (!(await verifyPassword(password, checked?.passwordHash ?? dummyHash)) || !checked) {
       fail(401, "INVALID_CREDENTIALS");
