@@ -88,7 +88,8 @@ function settingsInput(body: Record<string, unknown>): AdminSettings {
     const parsed = URL.parse(helpUrl);
     if (!parsed || !/^https?:\/\//i.test(helpUrl) || parsed.username || parsed.password) fail(400, "INVALID_HELP_URL");
   }
-  const blockedKeywords = [...new Set(body.blockedKeywords.map((entry) => settingText(entry, 40).toLowerCase()).filter(Boolean))];
+  const blockedKeywords = [...new Set(body.blockedKeywords
+    .map((entry) => settingText(typeof entry === "string" ? entry.toLowerCase() : entry, 40)).filter(Boolean))];
   return {
     serviceNameKo: settingText(body.serviceNameKo, 80, true), serviceNameEn: settingText(body.serviceNameEn, 80, true),
     announcementKo: settingText(body.announcementKo, 500), announcementEn: settingText(body.announcementEn, 500),

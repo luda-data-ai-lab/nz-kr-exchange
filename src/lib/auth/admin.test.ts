@@ -173,6 +173,22 @@ it("validates settings, normalizes keywords, applies the pause and uses the adju
   expect((await service.overview(token)).audit.map(({ action }) => action)).toEqual(["SETTINGS_UPDATED", "SETTINGS_UPDATED"]);
 });
 
+it("validates blocked keyword length after lowercasing and accepts the saved value again", async () => {
+  const token = tokens.admin;
+  const invalid = await saveSettings(request(token, { ...defaultSettings, blockedKeywords: ["İ".repeat(40)] }));
+  expect(invalid.status).toBe(400);
+  expect(await invalid.json()).toEqual({ error: "INVALID_INPUT" });
+  expect(await (await settings(request(token))).json()).toMatchObject({ blockedKeywords: [] });
+
+  const valid = await saveSettings(request(token, { ...defaultSettings, blockedKeywords: [` ${"İ".repeat(20)} `] }));
+  expect(valid.status).toBe(200);
+  const { updatedAt, ...values } = await valid.json();
+  expect(values.blockedKeywords).toEqual(["i\u0307".repeat(20)]);
+  const repeated = await saveSettings(request(token, { ...values, expectedUpdatedAt: updatedAt }));
+  expect(repeated.status).toBe(200);
+  expect(await repeated.json()).toMatchObject({ blockedKeywords: values.blockedKeywords });
+});
+
 it("rejects a stale settings save without overwriting or auditing it", async () => {
   const token = tokens.admin;
   const { updatedAt, ...initial } = await (await settings(request(token))).json();
