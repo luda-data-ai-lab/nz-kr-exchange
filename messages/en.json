@@ -1,0 +1,20 @@
+{
+  "navLabel": "Main navigation",
+  "languageLabel": "App language",
+  "home": "Home",
+  "manual": "Manual",
+  "manualKo": "한국어 매뉴얼",
+  "manualEn": "English manual",
+  "privateNotice": "Private community · Participation by invitation only",
+  "privacyReminder": "Zero-PII: Keep personal details and contact information private.",
+  "landingBadge": "Invite-only · Admin-approved",
+  "landingTitle": "Student language exchange across two time zones",
+  "landingIntro": "Students in New Zealand (Pacific/Auckland) and Korea (Asia/Seoul) will be able to practise together asynchronously, without being online at the same time.",
+  "safetyTitle": "Youth safety and Zero-PII",
+  "safetyNickname": "Use only a nickname and a preset avatar to represent yourself.",
+  "safetyNoDetails": "Never share your real name, school, phone number, other personal details, or external links.",
+  "safetyNoDirectory": "There is no public member directory.",
+  "startTitle": "Read the user manual",
+  "availability": "Invite-code sign-up and login are coming in Slice 2. This site does not accept registrations yet.",
+  "manualLanguages": "Manual language"
+}

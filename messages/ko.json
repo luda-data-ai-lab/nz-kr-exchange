@@ -1,0 +1,20 @@
+{
+  "navLabel": "주 메뉴",
+  "languageLabel": "앱 언어",
+  "home": "홈",
+  "manual": "도움말",
+  "manualKo": "한국어 매뉴얼",
+  "manualEn": "English manual",
+  "privateNotice": "비공개 커뮤니티 · 초대받은 학생만 참여",
+  "privacyReminder": "Zero-PII: 개인정보와 연락처를 공유하지 마세요.",
+  "landingBadge": "초대 전용 · 관리자 승인제",
+  "landingTitle": "두 시간대를 잇는 학생 언어 교환",
+  "landingIntro": "뉴질랜드(Pacific/Auckland)와 한국(Asia/Seoul) 학생들이 같은 시간에 접속하지 않아도 각자의 편한 시간에 함께 언어를 연습할 수 있는 공간입니다.",
+  "safetyTitle": "청소년 안전과 Zero-PII",
+  "safetyNickname": "닉네임과 기본 제공 아바타만 사용해 자신을 표현하세요.",
+  "safetyNoDetails": "실명, 학교, 전화번호 등 개인정보나 외부 링크를 공유하지 마세요.",
+  "safetyNoDirectory": "공개 회원 목록은 제공하지 않습니다.",
+  "startTitle": "사용자 매뉴얼 읽기",
+  "availability": "초대 코드 가입과 로그인은 Slice 2에서 제공됩니다. 현재는 가입할 수 없습니다.",
+  "manualLanguages": "매뉴얼 언어"
+}

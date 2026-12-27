@@ -1,6 +1,6 @@
 # 뉴질랜드-한국 학생 언어교환 플랫폼 개발·운영 가이드 (`DEVIN.md`)
 
-> 상태: 승인됨 — Slice 0 진행 중<br>
+> 상태: 승인됨 — Slice 1 진행 중<br>
 > 저장소: `luda-data-ai-lab/NZ-kr-exchange`<br>
 > James 로컬 경로: `D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange`<br>
 > 운영 서버 경로: `/home/ubuntu/NZ-kr-exchange` (Ubuntu EC2, `pm2` + `nginx` + `certbot`, `ludaresearch.org` 서브도메인)
@@ -32,7 +32,7 @@
 
 James의 로컬 환경 기준입니다. 모든 명령은 PowerShell 문법(`;` 구분자, `$env:...`)을 사용합니다.
 
-Slice 0은 Node.js 22를 사용하며, PostgreSQL과 외부 서비스 키 없이 Mock 모드로 실행할 수 있습니다. 기존 `.env`가 있다면 파일 복사 단계는 건너뜁니다.
+Slice 1은 Node.js 22를 사용하며, PostgreSQL과 외부 서비스 키 없이 Mock 모드로 실행할 수 있습니다. 기존 `.env`가 있다면 파일 복사 단계는 건너뜁니다.
 
 ```powershell
 cd D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange; Copy-Item .env.example .env
@@ -41,12 +41,11 @@ $env:MOCK_MODE="true"; npm run dev
 ```
 
 - **로컬 앱 접속 URL**: `http://localhost:3000`
-- **Slice 0 상태 확인 URL**: `http://localhost:3000/api/health`
-- 아래 관리자 및 앱 내 매뉴얼 URL은 후속 슬라이스에서 구현합니다. 초기 매뉴얼은 [한국어](docs/manual-ko.md) / [영어](docs/manual-en.md) 문서를 참고하세요.
-- **관리자(보호자) 화면 URL**: `http://localhost:3000/admin`
-- **사용자 매뉴얼 URL**:
+- **상태 확인 URL**: `http://localhost:3000/api/health`
+- **앱 내 사용자 매뉴얼 URL (Slice 1)**:
   - 한국어: `http://localhost:3000/manual/ko`
   - 영어: `http://localhost:3000/manual/en`
+- **관리자(보호자) 화면 URL (후속 슬라이스 예정)**: `http://localhost:3000/admin`
 
 Prisma 마이그레이션 및 개발 시드 데이터가 구현된 뒤에는 로컬 PostgreSQL을 준비하고 다음 명령을 사용합니다.
 

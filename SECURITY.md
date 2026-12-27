@@ -1,6 +1,6 @@
 # 뉴질랜드-한국 학생 언어교환 플랫폼 보안 설계서 (`SECURITY.md`)
 
-> 상태: 승인됨 — Slice 0 진행 중<br>
+> 상태: 승인됨 — Slice 1 진행 중<br>
 > 저장소: `luda-data-ai-lab/NZ-kr-exchange`<br>
 > 적용 범위: 웹 애플리케이션, API, 데이터베이스, Ubuntu EC2 운영 환경
 
@@ -8,16 +8,18 @@
 
 ## 0. 구현 범위 및 배포 상태
 
-### Slice 0 구현 완료
+### Slice 0–1 구현 범위
 
-- 공개 앱 표면은 정적 비공개 커뮤니티 안내 화면(`/`)과 비인증 `GET /api/health`뿐입니다. 헬스체크는 상태·실행 모드·시각만 반환하며, Prisma에는 애플리케이션 모델이 없고 앱의 DB 쓰기도 없습니다.
+- 로그인 없이 열 수 있는 앱은 비공개 커뮤니티 안내 화면(`/`), 한·영 매뉴얼(`/manual`, `/manual/ko`, `/manual/en`) 및 `GET /api/health`입니다. 헬스체크는 상태·실행 모드·시각만 반환하며, Prisma에는 애플리케이션 모델이 없고 앱의 DB 쓰기도 없습니다.
+- Slice 1 화면은 Zero-PII 안전 수칙을 안내하며 학생 정보 입력란, 공개 회원 목록, 파일 업로드를 제공하지 않습니다. 언어 설정 쿠키(`nzkr_locale`)는 `ko` 또는 `en`만 사용하며 인증 정보나 계정 식별자를 담지 않습니다.
+- 앱 내 매뉴얼은 허용 목록에 있는 저장소 문서만 읽습니다. 원시 HTML은 텍스트로 표시하고 링크는 HTTP(S)만 허용합니다. 매뉴얼 링크 허용과 후속 학생 콘텐츠의 외부 링크 차단은 별도 정책입니다.
 - `robots.txt`(`Disallow: /`)와 `noindex, nofollow`(메타 태그 및 `X-Robots-Tag`)는 검색엔진 지시이며 **접근 통제가 아닙니다**. `next.config.ts`는 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`를 설정합니다.
 - `.env.example`에는 시크릿 플레이스홀더만 제공하며, 운영 서버 기동 및 운영 시드 실행 차단 규칙은 7절과 같습니다.
 
-### Slice 1+ 예정
+### Slice 2 이후 예정
 
-- 기본 거부 방식의 초대·승인 및 인증·인가, RBAC, 세션 즉시 무효화, 관리자 MFA, 콘텐츠 안전 필터, 감사 로그는 후속 슬라이스의 요구사항이며 아직 구현되지 않았습니다.
-- 엄격한 `Content-Security-Policy`(CSP) 및 `Strict-Transport-Security`(HSTS)는 후속 보안 강화 범위이며 Slice 0에서는 적용하지 않습니다.
+- 초대 코드 검증 및 SHA-256 해시 저장, 관리자 승인, 기본 거부 방식의 인증·인가, 세션 즉시 무효화, 일회성 임시 비밀번호 복구, 관리자 TOTP MFA 및 만 14세 미만 법정대리인 동의의 불변 감사 기록은 Slice 2 범위이며 아직 구현되지 않았습니다.
+- 프로필, 학생 콘텐츠 안전 필터, 신고·차단, 엄격한 `Content-Security-Policy`(CSP) 및 `Strict-Transport-Security`(HSTS)는 후속 범위이며 Slice 1에는 포함되지 않습니다.
 
 ### 배포 전 인프라 확인 항목
 
@@ -42,9 +44,9 @@
 
 ---
 
-## 2. 시스템 및 신뢰 경계 (Trust Boundaries, Slice 1+ 예정)
+## 2. 시스템 및 신뢰 경계 (Trust Boundaries, Slice 2 이후 예정)
 
-아래는 후속 기능과 운영 배포를 포함한 목표 구조이며 Slice 0의 실행 구조가 아닙니다.
+아래는 후속 기능과 운영 배포를 포함한 목표 구조이며 Slice 1의 실행 구조가 아닙니다.
 
 ```text
 [학생/보호자 브라우저 (비신뢰)]
@@ -70,7 +72,7 @@
 
 ---
 
-## 3. 청소년 안전 경계 및 개인정보(PII) 극소화 (Slice 1+ 예정)
+## 3. 청소년 안전 경계 및 개인정보(PII) 극소화 (Slice 2 이후 기능 요구사항)
 
 ### 3.1 Zero-PII-by-Design (수집·표시 금지)
 - **수집하지 않는 정보**: 실명, 생년월일 상세, 학교명, 학년/반, 전화번호, 집 주소/GPS 위치, 외부 SNS 계정.
@@ -89,7 +91,7 @@
 
 ---
 
-## 4. 콘텐츠 안전 및 입력 검증 (Slice 1+ 예정)
+## 4. 콘텐츠 안전 및 입력 검증 (Slice 1 매뉴얼 및 후속 학생 기능)
 
 - **외부 링크 및 연락처 공유 서버 측 차단**:
   - 모든 사용자 입력(닉네임, 자기소개, 비동기 메시지, 교환일기, 댓글, 퀴즈)은 저장 전 서버 측 안전 필터를 통과합니다.
@@ -99,14 +101,14 @@
   - **필터 한계 및 보완**: 자동 필터는 1차 방어선이며, 문맥적·창의적 우회 표현까지 100% 차단할 수 없으므로 **원클릭 신고와 관리자/보호자 모니터링 큐**로 보완합니다.
 - **주입 공격 방지**:
   - Prisma ORM 파라미터 바인딩만 사용(원시 SQL 금지).
-  - React 기본 이스케이프 유지, `dangerouslySetInnerHTML` 금지, 마크다운 렌더링 시 HTML 태그 완전 비허용.
+  - Slice 1 매뉴얼: React 기본 이스케이프 유지, `dangerouslySetInnerHTML` 금지, HTML 태그 렌더링 금지, 링크는 HTTP(S)만 허용.
 - **HTTP 보안 헤더** (Nginx 및 Next.js):
   - Slice 0: Next.js에서 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`를 설정합니다.
-  - Slice 1+: 운영 HTTPS에서 `Strict-Transport-Security` 및 엄격한 `Content-Security-Policy`를 적용하고 Nginx를 거친 최종 응답에서 확인합니다.
+  - 후속 보안 강화: 운영 HTTPS에서 `Strict-Transport-Security` 및 엄격한 `Content-Security-Policy`를 적용하고 Nginx를 거친 최종 응답에서 확인합니다.
 
 ---
 
-## 5. 인증·인가 및 세션 보안 (Slice 1+ 예정)
+## 5. 인증·인가 및 세션 보안 (Slice 2 이후 예정)
 
 - **비밀번호**: `Argon2id`(또는 `bcrypt`, cost >= 12) 해싱.
 - **세션 쿠키 및 즉시 무효화**:
@@ -120,7 +122,7 @@
 
 ---
 
-## 6. 모더레이션, 신고·차단 및 감사 로그 (Slice 1+ 예정)
+## 6. 모더레이션, 신고·차단 및 감사 로그 (Slice 2 이후 예정)
 
 - **즉시 신고**: 모든 메시지·교환일기·프로필에서 원클릭 신고 가능. 신고 시 대상 원문·작성자·시각·그룹 ID를 **불변 스냅샷**으로 저장(원본이 수정/삭제되어도 증거 유지).
 - **즉시 차단**: 학생이 상대를 차단하면 즉시 양방향으로 메시지·일기 노출이 차단되며, 관리자 모니터링 큐에 확인 알림이 생성됩니다.
@@ -163,6 +165,7 @@
   - 외부 URL·전화번호·이메일·SNS ID 차단 필터 단위 테스트(공백/치환 우회 포함).
   - 차단 후 상호 노출·전송 거부 테스트 및 관리자 감사 로그 기록 테스트.
 - **정기 점검**: 월 1회 `npm audit` 및 의존성 보안 업데이트 확인.
+- **Slice 1 의존성 점검**: `npm audit`에서 9건(중간 2, 높음 5, 치명적 2), `npm audit --omit=dev`에서 6건(중간 1, 높음 5)이 보고되었습니다. 프로덕션 의존성 점검에는 Next.js의 PostCSS 및 Prisma CLI(Prisma Client의 선택적 피어 의존성) 경로가 포함됩니다. 현재 메이저 범위의 수정 릴리스가 확인되지 않아 Next.js 16, Prisma 7 및 Vitest 4 업데이트와 호환성 검증은 별도 PR로 진행합니다.
 
 ---
 
