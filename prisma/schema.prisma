@@ -39,6 +39,7 @@ model User {
   updatedAt             DateTime      @updatedAt
   sessions              Session[]
   groupMemberships      GroupMembership[]
+  profile               Profile?
 }
 
 model Group {
@@ -130,4 +131,15 @@ model AuthRateLimit {
   expiresAt DateTime
 
   @@index([expiresAt])
+}
+
+model Profile {
+  userId           String   @id
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nativeLanguage   String
+  learningLanguage String
+  languageLevel    String
+  timeZone         String
+  interests        String[] @default([])
+  updatedAt        DateTime @updatedAt
 }

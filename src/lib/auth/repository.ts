@@ -1,13 +1,13 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { Prisma, type AppSettings, type AuditLog, type Group, type GroupMembership, type InviteCode, type Session, type User } from "@prisma/client";
+import { Prisma, type AppSettings, type AuditLog, type Group, type GroupMembership, type InviteCode, type Profile, type Session, type User } from "@prisma/client";
 import { getMode } from "../env";
 import { createAuthDatabase } from "./database";
 import { demoData } from "./demo";
 import { defaultSettings, type AdminSettings } from "./public";
 
 type UserChanges = Partial<Pick<User, "passwordHash" | "status" | "tokenVersion" | "mustChangePassword" |
-  "tempPasswordUsed" | "tempPasswordExpiresAt" | "lastTotpStep" | "approvedById" | "approvedAt">>;
+  "tempPasswordUsed" | "tempPasswordExpiresAt" | "lastTotpStep" | "approvedById" | "approvedAt" | "avatarPreset">>;
 type NewUser = Pick<User, "nickname" | "avatarPreset" | "passwordHash" | "inviteCodeId">;
 type NewSession = Omit<Session, "id">;
 type NewAudit = Omit<AuditLog, "id" | "metadata"> & { metadata?: Prisma.InputJsonObject };
@@ -19,6 +19,8 @@ export interface AuthTransaction {
   userByNickname(nickname: string): Promise<User | null>;
   userById(id: string): Promise<User | null>;
   lockUser(id: string): Promise<void>;
+  profileByUserId(userId: string): Promise<Profile | null>;
+  saveProfile(profile: Profile): Promise<Profile>;
   members(): Promise<MemberRow[]>;
   addUser(user: NewUser): Promise<User>;
   updateUser(id: string, changes: UserChanges): Promise<User>;
@@ -73,6 +75,8 @@ function prismaTransaction(db: Prisma.TransactionClient): AuthTransaction {
     async lockUser(id) {
       await db.user.updateMany({ where: { id }, data: { tokenVersion: { increment: 0 } } });
     },
+    profileByUserId: (userId) => db.profile.findUnique({ where: { userId } }),
+    saveProfile: (data) => db.profile.upsert({ where: { userId: data.userId }, create: data, update: data }),
     members: () => db.user.findMany({
       where: { role: "MEMBER" }, orderBy: { createdAt: "desc" },
       include: {
@@ -178,6 +182,7 @@ export class PrismaAuthRepository implements AuthRepository {
 
 type MockState = {
   users: User[];
+  profiles: Profile[];
   invites: InviteCode[];
   settings: AppSettings;
   groups: Group[];
@@ -204,6 +209,11 @@ function mockTransaction(state: MockState): AuthTransaction {
     async userByNickname(nickname) { return state.users.find((user) => user.nickname === nickname) ?? null; },
     async userById(id) { return state.users.find((user) => user.id === id) ?? null; },
     async lockUser() {},
+    async profileByUserId(userId) { return state.profiles.find((profile) => profile.userId === userId) ?? null; },
+    async saveProfile(data) {
+      state.profiles = [...state.profiles.filter(({ userId }) => userId !== data.userId), data];
+      return data;
+    },
     async members() {
       return recent(state.users.filter((user) => user.role === "MEMBER")).map((user) => ({
         ...user,
@@ -301,7 +311,7 @@ export class MockAuthRepository implements AuthRepository {
   constructor(seed: Promise<Pick<Awaited<ReturnType<typeof demoData>>, "users" | "inviteCode"> &
     Partial<Awaited<ReturnType<typeof demoData>>>> = demoData()) {
     this.state = seed.then(({ users, inviteCode, group, memberships, settings }) => ({
-      users, invites: [inviteCode], sessions: [], audit: [], rates: new Map(),
+      users, profiles: [], invites: [inviteCode], sessions: [], audit: [], rates: new Map(),
       groups: group ? [group] : [], memberships: memberships ?? [],
       settings: settings ?? { ...defaultSettings, id: "default", updatedAt: new Date(), updatedById: null },
     }));

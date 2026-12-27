@@ -1,11 +1,13 @@
 # 뉴질랜드-한국 학생 언어교환 플랫폼 개발·운영 가이드 (`DEVIN.md`)
 
-> 상태: Slice 3 구현 (관리자 설정·초대·그룹 관리)<br>
+> 상태: Slice 4 구현 (최소 프로필·NZ/KR 타임존)<br>
 > 저장소: `luda-data-ai-lab/NZ-kr-exchange`<br>
 > James 로컬 경로: `D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange`<br>
 > 운영 서버 경로: `/home/ubuntu/NZ-kr-exchange` (Ubuntu EC2, `pm2` + `nginx` + `certbot`, `ludaresearch.org` 서브도메인)
 
 Slice 3에서 신규 가입 일시중단과 로그인·가입 레이트 리밋이 적용됩니다. 금칙어와 음성 클립 설정은 저장만 하며, 필터와 음성 기능은 후속 슬라이스에 포함됩니다.
+
+Slice 4에서 승인된 계정 본인의 프로필(`/profile`, `GET`/`POST /api/profile`: 프리셋 아바타, 모국어·학습 언어, 언어 수준, NZ/KR 타임존, 관심사 프리셋)과 DST를 반영한 양국 현재 시각 표시를 제공합니다. `Profile` 테이블 항목은 본인만 조회할 수 있으며, MFA를 완료한 관리자는 회원 관리 화면에서 닉네임과 프리셋 아바타를 볼 수 있습니다. 닉네임 변경과 다른 회원의 프로필 열람은 제공하지 않습니다. `20261227030000_slice_4_profile` 마이그레이션이 필요합니다(`npx prisma migrate deploy`).
 
 ---
 
@@ -47,6 +49,7 @@ $env:MOCK_MODE="true"; npm run dev
 - **앱 내 사용자 매뉴얼 URL**:
   - 한국어: `http://localhost:3000/manual/ko`
   - 영어: `http://localhost:3000/manual/en`
+- **내 프로필 URL (로그인 후)**: `http://localhost:3000/profile`
 - **관리자(보호자) 화면 URL (관리자 MFA 완료 후)**: `http://localhost:3000/admin`
 
 Mock 모드는 PostgreSQL 없이 데모 계정과 초대 코드를 제공합니다. 실제 데이터 어댑터를 개발 환경에서 검증하려면 로컬 PostgreSQL을 준비하고 `.env`에 개발용 `DATABASE_URL`을 설정하세요. Prisma 7은 `prisma.config.ts`에서 `DATABASE_URL`과 시드 명령을 읽습니다.

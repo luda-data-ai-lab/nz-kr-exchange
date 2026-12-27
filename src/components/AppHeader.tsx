@@ -68,6 +68,7 @@ export function AppHeader({ user, settings: initialSettings }: { user: SafeUser 
                 <span aria-hidden="true">{avatars[user.avatarPreset as keyof typeof avatars]}</span>{" "}{user.nickname}
               </span>
               {user.role === "ADMIN" && !user.mustChangePassword && <Link className="hover:underline" href="/admin">{t.admin}</Link>}
+              {!user.mustChangePassword && <Link className="hover:underline" href="/profile">{messages.profile.title}</Link>}
               <Link className="hover:underline" href="/change-password">{t.changePassword}</Link>
               <button className="rounded-lg bg-teal-800 px-3 py-2 font-semibold text-white hover:bg-teal-900 disabled:opacity-60"
                 disabled={loggingOut} type="button" onClick={logout}>{t.logout}</button>

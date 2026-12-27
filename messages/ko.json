@@ -69,6 +69,47 @@
     "enableFileUploads": "파일 업로드(v1에서 비활성화)",
     "saveSettings": "설정 저장"
   },
+  "profile": {
+    "auditUpdated": "프로필 변경",
+    "title": "내 프로필",
+    "intro": "닉네임과 선택 항목만 저장합니다. 실명, 학교, 연락처, 위치는 입력하지 않습니다. 닉네임은 로그인에 사용되며 여기에서 변경할 수 없습니다.",
+    "choose": "선택하세요",
+    "timeZone": "시간대",
+    "nativeLanguage": "모국어",
+    "learningLanguage": "배우는 언어",
+    "languageLevel": "배우는 언어 수준",
+    "interests": "관심사(선택)",
+    "save": "프로필 저장",
+    "saved": "프로필을 저장했습니다.",
+    "clocks": "지금 뉴질랜드와 한국 시각",
+    "myTime": "내 시간대",
+    "difference": "뉴질랜드가 한국보다 {hours}시간 빠릅니다.",
+    "timeZones": {
+      "Pacific/Auckland": "뉴질랜드 (Pacific/Auckland)",
+      "Asia/Seoul": "한국 (Asia/Seoul)"
+    },
+    "languages": {
+      "ko": "한국어",
+      "en": "영어"
+    },
+    "levels": {
+      "beginner": "초급",
+      "intermediate": "중급",
+      "advanced": "고급"
+    },
+    "interestNames": {
+      "food": "음식",
+      "music": "음악",
+      "sports": "스포츠",
+      "games": "게임",
+      "books": "책",
+      "movies": "영화",
+      "art": "미술",
+      "animals": "동물",
+      "science": "과학",
+      "culture": "문화"
+    }
+  },
   "auth": {
     "login": "로그인",
     "signup": "가입 신청",
@@ -132,6 +173,7 @@
       "ACCOUNT_SUSPENDED": "정지된 계정입니다.",
       "INVALID_INPUT": "입력 내용을 확인하세요.",
       "INVALID_NICKNAME": "형식에 맞는 닉네임을 입력하세요.",
+      "SAME_LANGUAGE": "모국어와 배우는 언어는 서로 달라야 합니다.",
       "INVALID_AVATAR": "기본 제공 아바타를 선택하세요.",
       "INVALID_PASSWORD": "12자 이상, UTF-8 기준 72바이트 이하인 다른 비밀번호를 선택하세요.",
       "NICKNAME_UNAVAILABLE": "이 닉네임은 사용할 수 없습니다.",

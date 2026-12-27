@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import type { AppSettings, AuditLog, Group, InviteCode, Session, User } from "@prisma/client";
+import type { AppSettings, AuditLog, Group, InviteCode, Profile, Session, User } from "@prisma/client";
+import { interestPresets, languageLevels, languages, timeZones, type OwnProfile, type ProfileSettings } from "../profile";
 import { digest, hashPassword, randomCredential, verifyPassword } from "./credentials";
 import { avatars, type AdminAction, type AdminGroup, type AdminInvite, type AdminOverview, type AdminSettings, type AdminSettingsSnapshot,
   type PublicSettings, type SafeUser } from "./public";
@@ -104,6 +105,34 @@ function safeAudit({ id, actorId, targetUserId, action, reason, metadata, create
   const resource = metadata && typeof metadata === "object" && "resource" in metadata &&
     typeof metadata.resource === "string" ? metadata.resource : null;
   return { id, actorId, targetUserId, action, reason, resource, createdAt: createdAt.toISOString() };
+}
+
+function oneOf<T extends string>(options: readonly T[], value: unknown): T {
+  if (!options.includes(value as T)) fail(400, "INVALID_INPUT");
+  return value as T;
+}
+
+// Only these keys are read, so other fields in a request are never stored.
+function profileInput(body: Record<string, unknown>): ProfileSettings {
+  const nativeLanguage = oneOf(languages, body.nativeLanguage);
+  const learningLanguage = oneOf(languages, body.learningLanguage);
+  if (nativeLanguage === learningLanguage) fail(400, "SAME_LANGUAGE");
+  if (!Array.isArray(body.interests) || body.interests.length > interestPresets.length) fail(400, "INVALID_INPUT");
+  const interests = body.interests.map((interest) => oneOf(interestPresets, interest));
+  return {
+    nativeLanguage, learningLanguage,
+    languageLevel: oneOf(languageLevels, body.languageLevel),
+    timeZone: oneOf(timeZones, body.timeZone),
+    interests: interestPresets.filter((interest) => interests.includes(interest)),
+  };
+}
+
+function ownProfile({ nickname, avatarPreset }: User, profile: Profile | null): OwnProfile {
+  if (!profile) return { nickname, avatarPreset, settings: null };
+  const { nativeLanguage, learningLanguage, languageLevel, timeZone, interests } = profile;
+  return { nickname, avatarPreset, settings: {
+    nativeLanguage, learningLanguage, languageLevel, timeZone, interests,
+  } as ProfileSettings };
 }
 
 function checkStatus(user: User) {
@@ -314,6 +343,39 @@ export class AuthService {
       });
       return issueSession(tx, updated, now, session.mfaVerified);
     });
+  }
+
+  async profile(token: string | undefined) {
+    const now = this.clock();
+    const { profile, session, role } = await this.repository.transaction(async (tx) => {
+      const { user, session } = await requireApprovedUser(tx, token, now);
+      return { profile: ownProfile(user, await tx.profileByUserId(user.id)), session, role: user.role };
+    }, "snapshot");
+    if (role === "MEMBER") await this.touch(session, now);
+    return profile;
+  }
+
+  async updateProfile(token: string | undefined, body: Record<string, unknown>, ip: string) {
+    const { user: checked } = await this.repository.transaction(
+      (tx) => requireApprovedUser(tx, token, this.clock()), "snapshot");
+    const settings = profileInput(body);
+    const avatarPreset = text(body.avatarPreset, 16);
+    if (!Object.hasOwn(avatars, avatarPreset)) fail(400, "INVALID_AVATAR");
+    await this.rateLimit("profile", ip, checked.id, 10);
+    const { profile, session, role, now } = await this.repository.transaction(async (tx) => {
+      await requireApprovedUser(tx, token, this.clock());
+      await tx.lockUser(checked.id);
+      const now = this.clock();
+      const { user, session } = await requireApprovedUser(tx, token, now);
+      const updated = await tx.updateUser(user.id, { avatarPreset });
+      const profile = await tx.saveProfile({ userId: user.id, ...settings, updatedAt: now });
+      await tx.addAudit({
+        actorId: user.id, targetUserId: user.id, action: "PROFILE_UPDATED", reason: "USER_REQUEST", createdAt: now,
+      });
+      return { profile: ownProfile(updated, profile), session, role: user.role, now };
+    });
+    if (role === "MEMBER") await this.touch(session, now);
+    return profile;
   }
 
   private async adminTransaction<T>(token: string | undefined,

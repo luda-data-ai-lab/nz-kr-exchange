@@ -69,6 +69,47 @@
     "enableFileUploads": "File uploads (disabled in v1)",
     "saveSettings": "Save settings"
   },
+  "profile": {
+    "auditUpdated": "Profile updated",
+    "title": "My profile",
+    "intro": "Only your nickname and preset choices are saved. Never add your real name, school, contact details or location. Your nickname is your login name and cannot be changed here.",
+    "choose": "Choose one",
+    "timeZone": "Time zone",
+    "nativeLanguage": "First language",
+    "learningLanguage": "Language you are learning",
+    "languageLevel": "Level in the language you are learning",
+    "interests": "Interests (optional)",
+    "save": "Save profile",
+    "saved": "Profile saved.",
+    "clocks": "Time in New Zealand and Korea now",
+    "myTime": "My time zone",
+    "difference": "New Zealand is {hours} hours ahead of Korea.",
+    "timeZones": {
+      "Pacific/Auckland": "New Zealand (Pacific/Auckland)",
+      "Asia/Seoul": "Korea (Asia/Seoul)"
+    },
+    "languages": {
+      "ko": "Korean",
+      "en": "English"
+    },
+    "levels": {
+      "beginner": "Beginner",
+      "intermediate": "Intermediate",
+      "advanced": "Advanced"
+    },
+    "interestNames": {
+      "food": "Food",
+      "music": "Music",
+      "sports": "Sports",
+      "games": "Games",
+      "books": "Books",
+      "movies": "Movies",
+      "art": "Art",
+      "animals": "Animals",
+      "science": "Science",
+      "culture": "Culture"
+    }
+  },
   "auth": {
     "login": "Log in",
     "signup": "Sign up",
@@ -132,6 +173,7 @@
       "ACCOUNT_SUSPENDED": "This account has been suspended.",
       "INVALID_INPUT": "Check the information you entered.",
       "INVALID_NICKNAME": "Choose a nickname in the requested format.",
+      "SAME_LANGUAGE": "Your first language and the language you are learning must be different.",
       "INVALID_AVATAR": "Select a preset avatar.",
       "INVALID_PASSWORD": "Choose a different password with at least 12 characters and no more than 72 UTF-8 bytes.",
       "NICKNAME_UNAVAILABLE": "This nickname is unavailable.",
