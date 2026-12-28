@@ -12,7 +12,7 @@ export const exchangeCard = "min-w-0 space-y-3 rounded-2xl border border-slate-2
 export const exchangeButton = "rounded-lg border border-teal-800 px-3 py-2 font-semibold text-teal-900 hover:bg-teal-50 disabled:opacity-50";
 const field = "mt-1 block w-full min-w-0 rounded-lg border border-slate-400 bg-white p-2";
 
-type Selection = { groupId?: string; groupOffset: number; offset: number; detailId?: string; detailOffset: number };
+type Selection = { groupId?: string; groupOffset: number; offset: number; detailId?: string; detailOffset: number; paging?: boolean };
 type GroupView = { groups: ExchangePage<ExchangeGroup>; groupId: string | null };
 
 export function useExchange<T extends GroupView>(endpoint: string, detailKey: string) {
@@ -39,17 +39,22 @@ export function useExchange<T extends GroupView>(endpoint: string, detailKey: st
     return () => controller.abort();
   }, [selection, endpoint, detailKey]);
 
-  const view = result?.selection === selection ? result.view : undefined;
+  const busy = result?.selection !== selection;
+  const keepView = selection.paging && result?.view?.groupId === selection.groupId &&
+    result?.selection.detailId === selection.detailId;
+  const view = !busy || keepView ? result?.view : undefined;
   const groupId = view?.groupId ?? selection.groupId;
   return {
-    view, error: result?.selection === selection ? result.error : undefined, busy: result?.selection !== selection,
+    view, error: !busy ? result?.error : undefined, busy,
     retry: () => setSelection({ ...selection }),
     selectGroup: (id: string) => setSelection({ groupId: id, groupOffset: selection.groupOffset, offset: 0, detailOffset: 0 }),
     groupPage: (groupOffset: number) => setSelection({ groupOffset, offset: 0, detailOffset: 0 }),
-    page: (offset: number) => setSelection({ ...selection, groupId, offset }),
-    detail: (detailId?: string, detailOffset = 0) => setSelection({ ...selection, groupId, detailId, detailOffset }),
+    page: (offset: number) => setSelection({ ...selection, groupId, offset, paging: true }),
+    detail: (detailId?: string, detailOffset?: number) => setSelection({
+      ...selection, groupId, detailId, detailOffset: detailOffset ?? 0, paging: detailOffset !== undefined,
+    }),
     saved: (detailId: string) => setSelection((current) => current === selection
-      ? { ...current, groupId, offset: 0, detailId, detailOffset: 0 } : current),
+      ? { ...current, groupId, offset: 0, detailId, detailOffset: 0, paging: false } : current),
   };
 }
 
@@ -67,7 +72,7 @@ export function ExchangeLayout({ title, description, state, children }: {
       <p role="alert" className="text-red-800">{authMessage(error, a.errors)}</p>
       <button type="button" className={exchangeButton} onClick={state.retry}>{t.retry}</button>
     </div>}
-    {view && <>
+    {view && <fieldset className="min-w-0 space-y-5" disabled={busy}>
       <div className={exchangeCard}>
         {view.groups.items.length > 0 && <label className="block font-semibold">{t.group}
           <select className={field} value={view.groupId ?? ""} onChange={(event) => state.selectGroup(event.currentTarget.value)}>
@@ -77,7 +82,7 @@ export function ExchangeLayout({ title, description, state, children }: {
         <ExchangePagination page={view.groups} change={state.groupPage} label={t.group} />
       </div>
       {view.groupId ? children : <p role="status">{t.noGroup}</p>}
-    </>}
+    </fieldset>}
   </main>;
 }
 
