@@ -51,7 +51,8 @@ export function useExchange<T extends GroupView>(endpoint: string, detailKey: st
   return {
     view, error: !busy ? result?.error : undefined, busy,
     retry: () => setSelection({ ...selection }),
-    refresh: () => setSelection({ ...selection, groupId, paging: "refresh" }),
+    refresh: (closeDetail?: boolean) => setSelection({ ...selection, groupId, paging: "refresh",
+      ...(closeDetail && { detailId: undefined, detailOffset: 0 }) }),
     selectGroup: (id: string) => setSelection({ groupId: id, groupOffset: selection.groupOffset, offset: 0, detailOffset: 0 }),
     groupPage: (groupOffset: number) => setSelection({ groupOffset, offset: 0, detailOffset: 0 }),
     page: (offset: number) => setSelection({ ...selection, groupId, offset, paging: true }),

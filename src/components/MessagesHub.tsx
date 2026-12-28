@@ -22,7 +22,8 @@ export function MessagesHub() {
 
   function actions(targetType: "THREAD" | "MESSAGE", targetId: string, author: string) {
     return author !== view?.viewer &&
-      <SafetyActions targetType={targetType} targetId={targetId} author={author} blocked={state.refresh} />;
+      <SafetyActions targetType={targetType} targetId={targetId} author={author}
+        blocked={() => state.refresh(author === conversation?.thread.author.nickname)} />;
   }
 
   function editDraft(field: keyof typeof emptyDraft, value: string) {
@@ -36,7 +37,7 @@ export function MessagesHub() {
   }
 
   return <ExchangeLayout title={t.messages} description={t.messageDescription} state={state}
-    footer={<BlockedMembers changed={state.refresh} version={view} />}>
+    footer={<BlockedMembers changed={() => state.refresh()} version={view} />}>
     {groupId && <ExchangeForm endpoint={endpoint} fields={{ groupId }} submit={t.newThread} saved={threadCreated}>
       <ExchangeField name="title" label={t.titleField} maxLength={exchangeLengths.title} value={newThread.title}
         change={(value) => editDraft("title", value)} />

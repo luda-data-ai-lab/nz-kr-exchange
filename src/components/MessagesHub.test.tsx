@@ -151,21 +151,23 @@ it("clears a draft only after successfully starting the new thread", async () =>
   expect(draftValues()).toEqual({ title: "", body: "" });
 });
 
-it("keeps unsent drafts while blocking and closes only a conversation that becomes hidden", async () => {
-  let blocked = false;
+it("never requests a hidden conversation again after blocking its author", async () => {
+  const replier = { nickname: "seoul_jina", avatarPreset: "kiwi" };
+  const open = { ...detail(first), conversation: { thread: first,
+    messages: page([{ id: "other-reply", body: "Another reply", createdAt, author: replier }]) } };
+  let hidden = false;
+  const requests: string[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-    if (url === "/api/blocks") {
-      blocked = true;
-      return Response.json({ ok: true }, { status: 201 });
-    }
+    requests.push(url);
+    if (url === "/api/blocks") return Response.json({ ok: true }, { status: 201 });
     const id = new URL(url, "http://localhost").searchParams.get("threadId");
-    if (blocked && id === second.id) return Response.json({ error: "FORBIDDEN" }, { status: 403 });
-    return Response.json(id ? detail(id === first.id ? first : second) : initial);
+    if (hidden && id) return Response.json({ error: "FORBIDDEN" }, { status: 403 });
+    return Response.json(id ? open : initial);
   }));
 
-  async function block() {
-    const toggle = [...container.querySelectorAll("button")].find((item) => item.textContent === "Block")!;
-    await act(() => toggle.click());
+  async function block(nickname: string) {
+    await act(() => container.querySelector<HTMLButtonElement>(`button[aria-label="Block: ${nickname}"]`)!.click());
+    requests.length = 0;
     await act(() => button("Block this member").click());
   }
 
@@ -175,19 +177,23 @@ it("keeps unsent drafts while blocking and closes only a conversation that becom
   await act(() => type(title, draft.title));
   const reply = container.querySelectorAll("textarea")[1];
   await act(() => type(reply, "Unsent reply"));
-  await block();
-  expect(title.isConnected).toBe(true);
-  expect(title.value).toBe(draft.title);
+  await block(replier.nickname);
+  expect(requests.some((url) => url.includes("threadId=reading"))).toBe(true);
   expect(reply.isConnected).toBe(true);
   expect(reply.value).toBe("Unsent reply");
 
-  blocked = false;
-  await act(() => button(second.title).click());
-  const { title: newTitle } = fields();
-  await block();
-  expect(newTitle.isConnected).toBe(true);
-  expect(newTitle.value).toBe(draft.title);
-  expect(container.textContent).not.toContain(`Reply to ${second.title}`);
+  await block(author.nickname);
+  expect(requests).toHaveLength(2);
+  expect(requests.some((url) => url.includes("threadId"))).toBe(false);
+  expect(title.isConnected).toBe(true);
+  expect(title.value).toBe(draft.title);
+  expect(container.textContent).not.toContain("Another reply");
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+
+  await act(() => button(first.title).click());
+  hidden = true;
+  await block(replier.nickname);
+  expect(container.textContent).not.toContain("Another reply");
   expect(container.querySelector('[role="alert"]')).toBeNull();
 });
 
