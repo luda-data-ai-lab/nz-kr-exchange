@@ -170,23 +170,27 @@ SMTP_PASS="REPLACE_WITH_SMTP_PASS"
 
 운영에서는 데모 시드를 실행할 수 없습니다. 첫 관리자는 제한된 권한의 DB 운영자가 별도로 준비해야 합니다. 실제 비밀번호·TOTP 키와 초대 코드 원문은 저장소나 로그에 남기지 마세요. 관리자 행에는 bcrypt(cost 12+) 비밀번호 해시, 승인 상태, `ADMIN` 역할과 인증 앱에 설정한 TOTP 키(16진수)를 등록합니다. TOTP 키는 DB 평문이므로 DB 및 백업 접근을 제한합니다. 이후 관리자가 로그인해 그룹과 초대 코드를 생성합니다. 초대 코드 원문은 발급 시 한 번만 표시되며 DB에는 SHA-256 해시만 저장합니다. `APP_URL`은 외부 HTTPS 주소로 설정하며, Nginx가 클라이언트의 `X-Real-IP`를 실제 클라이언트 IP로 덮어써야 합니다.
 
+Slice 10에서는 운영 배포 전에 마이그레이션 소유자와 런타임 DB 롤을 실제로 분리하고, 런타임 롤에 테이블 소유권이나 DDL 권한이 없으며 앱에 필요한 데이터 접근 권한만 있는지 검증합니다.
+
 1. **코드 배치 및 환경변수 설정**
    ```bash
    cd /home/ubuntu
    git clone git@github.com:luda-data-ai-lab/NZ-kr-exchange.git
    cd /home/ubuntu/NZ-kr-exchange
    cp .env.example .env
-   # James가 .env에 실제 운영 값 입력 (MOCK_MODE="false", 실제 DATABASE_URL, SESSION_SECRET 등)
+   # James가 .env에 운영 값 입력 (MOCK_MODE="false", 비소유자 런타임 롤의 DATABASE_URL, SESSION_SECRET 등)
    ```
 2. **의존성 설치, 마이그레이션, 빌드**
+   - 마이그레이션 소유자의 접속 URL은 배포용 시크릿에서 가져와 `MIGRATION_DATABASE_URL`로 해당 작업에만 주입합니다. 마이그레이션 명령에만 `DATABASE_URL`을 덮어쓰며, 운영 앱의 `.env`나 pm2 설정에는 소유자 자격 증명을 넣지 않습니다.
    ```bash
    cd /home/ubuntu/NZ-kr-exchange
    npm ci
-   npx prisma migrate deploy
+   DATABASE_URL="${MIGRATION_DATABASE_URL:?Provide the migration-owner connection URL}" npx prisma migrate deploy
    # 운영 DB에서는 prisma db seed를 실행하지 않음 (개발·테스트, 별도 opt-in, 로컬 DB만 허용)
    npm run build
    ```
 3. **pm2 등록 및 기동**
+   - pm2 앱은 `.env`의 비소유자 런타임 `DATABASE_URL`을 사용합니다. 기동 환경에 소유자 자격 증명이나 `.env`의 값을 덮어쓰는 `DATABASE_URL`이 없는지 확인합니다.
    ```bash
    cd /home/ubuntu/NZ-kr-exchange
    pm2 start ecosystem.config.cjs

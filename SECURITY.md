@@ -123,9 +123,11 @@
 - **주입 공격 방지**:
   - Prisma ORM 파라미터 바인딩만 사용(원시 SQL 금지).
   - Slice 1 매뉴얼: React 기본 이스케이프 유지, `dangerouslySetInnerHTML` 금지, HTML 태그 렌더링 금지, 링크는 HTTP(S)만 허용.
-- **HTTP 보안 헤더** (Nginx 및 Next.js):
-  - Slice 0: Next.js에서 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`를 설정합니다.
-  - 후속 보안 강화: 운영 HTTPS에서 `Strict-Transport-Security` 및 엄격한 `Content-Security-Policy`를 적용하고 Nginx를 거친 최종 응답에서 확인합니다.
+- **HTTP 보안 헤더** (Next.js 설정 및 운영 배포 확인):
+  - Slice 9 앱은 `next.config.ts`에서 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`를 유지합니다.
+  - `Content-Security-Policy`는 기본 출처를 자체 사이트로 제한합니다. Next.js App Router 하이드레이션과 스타일 적용을 위해 `script-src`와 `style-src`에 `'unsafe-inline'`을 허용하므로 인라인 스크립트와 스타일을 차단하는 논스 기반의 엄격한 CSP는 아닙니다.
+  - `Permissions-Policy: camera=(), geolocation=(), payment=(), usb=(), microphone=(self)`로 마이크는 자체 출처에만 허용합니다. `Strict-Transport-Security: max-age=31536000; includeSubDomains`는 운영 모드(`NODE_ENV=production`)에서만 설정합니다.
+  - Slice 10 배포 시 Nginx를 거친 운영 HTTPS 최종 응답에 위 헤더가 의도한 값으로 전달되는지 확인합니다.
 
 ---
 
@@ -180,7 +182,7 @@
 
 - **최소 권한**: `pm2` 앱은 비루트 `ubuntu` 계정으로 실행.
 - **네트워크 격리**: UFW/Security Group에서 `22`(SSH), `80`(HTTPS 리다이렉트), `443`(HTTPS)만 개방. Node(`3000`) 및 PostgreSQL(`5432`)은 `127.0.0.1` 바인딩.
-- **TLS 및 보안 헤더**: `certbot` 자동 갱신, Nginx에서 TLS 1.2 이상만 허용. 운영 HTTPS 응답에 앱의 HSTS 및 CSP가 적용되는지 확인.
+- **TLS 및 보안 헤더**: `certbot` 자동 갱신, Nginx에서 TLS 1.2 이상만 허용. Nginx를 거친 운영 HTTPS 최종 응답의 CSP, Permissions-Policy, HSTS 및 나머지 앱 보안 헤더를 위 설정값과 대조합니다.
 - **음성 디코더**: 기능을 켜기 전에 앱 프로세스의 PATH에서 보안 업데이트가 적용된 FFmpeg와 FFprobe를 확인하고 운영 패키지 업데이트에 포함합니다.
 - **클라이언트 IP 전달**: Nginx가 클라이언트가 보낸 `X-Real-IP`를 실제 클라이언트 IP로 덮어써야 합니다(`proxy_set_header X-Real-IP $remote_addr;`). 앱의 IP 기준 레이트 리밋이 이 헤더를 신뢰합니다.
 - **Nginx 변경 안전**: 수정 전 현재 설정(`sudo nginx -T`) 확인 및 `sudo nginx -t` 검증 후 리로드.
