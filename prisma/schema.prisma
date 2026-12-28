@@ -47,6 +47,10 @@ model User {
   groupMemberships      GroupMembership[]
   profile               Profile?
   safetyFlags           SafetyFlag[]
+  messageThreads        MessageThread[]
+  messages              Message[]
+  diaryEntries          DiaryEntry[]
+  diaryNotes            DiaryNote[]
 }
 
 model Group {
@@ -57,6 +61,65 @@ model Group {
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
   memberships GroupMembership[]
+  messageThreads MessageThread[]
+  diaryEntries DiaryEntry[]
+}
+
+model MessageThread {
+  id        String    @id @default(cuid())
+  groupId   String
+  group     Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  title     String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  messages  Message[]
+
+  @@index([groupId, updatedAt, id])
+}
+
+model Message {
+  id        String        @id @default(cuid())
+  threadId  String
+  thread    MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime      @default(now())
+
+  @@index([threadId, createdAt, id])
+}
+
+model DiaryEntry {
+  id        String      @id @default(cuid())
+  groupId   String
+  group     Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  language  String
+  title     String
+  body      String
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  notes     DiaryNote[]
+
+  @@index([groupId, createdAt, id])
+}
+
+model DiaryNote {
+  id              String     @id @default(cuid())
+  entryId         String
+  entry           DiaryEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  authorId        String
+  author          User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  kind            String
+  body            String
+  originalExcerpt String?
+  suggestedText   String?
+  createdAt       DateTime   @default(now())
+
+  @@index([entryId, createdAt, id])
 }
 
 model GroupMembership {
