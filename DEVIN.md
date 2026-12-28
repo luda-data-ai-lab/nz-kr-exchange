@@ -1,9 +1,9 @@
 # 뉴질랜드-한국 학생 언어교환 플랫폼 개발·운영 가이드 (`DEVIN.md`)
 
-> 상태: Slice 9 구현 (가벼운 음성 답장과 앱 보안 헤더); 운영 배포 전<br>
+> 상태: Slice 10 운영 배포 설정 및 가이드 구현; 실제 EC2 배포 전<br>
 > 저장소: `luda-data-ai-lab/NZ-kr-exchange`<br>
-> James 로컬 경로: `D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange`<br>
-> 운영 서버 경로: `/home/ubuntu/NZ-kr-exchange` (Ubuntu EC2, `pm2` + `nginx` + `certbot`, `ludaresearch.org` 서브도메인)
+> James 로컬 경로: `D:\01_luda\project\luda-data-ai-lab\nz-kr-exchange`<br>
+> 운영 서버 경로: `/home/ubuntu/nz-kr-exchange` (Ubuntu EC2, `pm2` + `nginx` + `certbot`, `ludaresearch.org` 서브도메인)
 
 Slice 3에서 신규 가입 일시중단과 로그인·가입 레이트 리밋이 적용됩니다.
 
@@ -29,7 +29,7 @@ Slice 9의 `AppSettings.enableVoiceClips`는 새 음성 답장의 전송만 제�
 
 실데이터 모드에서는 `20261228040000_slice_9_voice_clips`를 적용합니다. `VoiceClip`의 DB CHECK는 `durationSec BETWEEN 1 AND 30`, `byteSize BETWEEN 1 AND 1048576` 및 실제 저장 바이트 길이와의 일치, `mimeType IN ('audio/webm','audio/ogg','audio/wav','audio/mp4')`입니다. 메시지당 최대 한 클립이며 메시지 삭제 시 원본 클립이 삭제됩니다. DB가 오디오 길이를 디코딩하거나 그룹·작성자 일치 및 조회 권한을 검증하지는 않습니다. 기존 신고 트리거는 새 오디오 증거의 수정·삭제도 막습니다.
 
-앱은 CSP(Next.js App Router 하이드레이션을 위해 스크립트·스타일에 `'unsafe-inline'` 허용), Permissions-Policy, 운영 모드에서만 HSTS를 적용합니다. EC2·Nginx·TLS 배포 검증은 Slice 10에서 수행합니다.
+앱은 CSP(Next.js App Router 하이드레이션을 위해 스크립트·스타일에 `'unsafe-inline'` 허용), Permissions-Policy, 운영 모드에서만 HSTS를 적용합니다. Slice 10의 템플릿은 실제 EC2·Nginx·TLS 배포 검증을 대신하지 않습니다.
 
 ---
 
@@ -63,7 +63,7 @@ Node.js 22.12 이상(22.x)을 사용합니다. PostgreSQL과 외부 서비스 �
 음성 기능을 켜기 전에 운영·개발 서버에 보안 업데이트가 적용된 FFmpeg와 FFprobe를 설치하고 앱 프로세스의 PATH에 추가합니다. Windows PowerShell에서는 `Get-Command ffmpeg,ffprobe; ffmpeg -version; ffprobe -version`으로 확인합니다. 기본값인 음성 비활성화 상태에서는 두 도구가 필요하지 않습니다.
 
 ```powershell
-cd D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange; Copy-Item .env.example .env
+cd D:\01_luda\project\luda-data-ai-lab\nz-kr-exchange; if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 npm ci
 $env:MOCK_MODE="true"; npm run dev
 ```
@@ -90,7 +90,7 @@ npm run dev
 ### 테스트 및 검증 명령 (PowerShell)
 
 ```powershell
-cd D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange; $env:MOCK_MODE="true"; npm run lint; npm run typecheck; npm test
+cd D:\01_luda\project\luda-data-ai-lab\nz-kr-exchange; $env:MOCK_MODE="true"; npm run lint; npm run typecheck; npm test
 npm audit; npm audit --omit=dev; npx prisma validate; npm run build
 ```
 
@@ -158,56 +158,8 @@ SMTP_PASS="REPLACE_WITH_SMTP_PASS"
 
 ## 5. 운영 배포 가이드 (Ubuntu EC2)
 
-> **중요 규칙**: Nginx 설정을 수정하기 전에 반드시 James에게 현재 서버의 Nginx 설정을 출력하도록 요청하고, 그 출력을 확인한 뒤 다음 단계를 진행합니다.
+[EC2 운영 배포 가이드](docs/ec2-deploy-guide.md)에 `/home/ubuntu/nz-kr-exchange`, `pm2`, `nginx` + `certbot`, `nzkr.ludaresearch.org` 순서의 배포·검증 절차가 있습니다.
 
-### 5.1 서버 기본 경로
-- 앱 디렉터리: `/home/ubuntu/NZ-kr-exchange`
-- 프로세스 매니저: `pm2` (앱 이름: `nz-kr-exchange`, 내부 포트: `127.0.0.1:3000` 또는 미사용 포트 배정)
-- 리버스 프록시: `nginx` (`/etc/nginx/sites-available/nzkr.ludaresearch.org` → `/etc/nginx/sites-enabled/`)
-- TLS 인증서: `certbot --nginx -d nzkr.ludaresearch.org`
+**Nginx 수정 전에는 반드시 James에게 `ls -la /etc/nginx/sites-enabled/` 및 `sudo nginx -T` 결과를 요청하고, 출력을 받아 검토할 때까지 기다립니다.** Certbot의 Nginx 변경도 포함합니다.
 
-### 5.2 배포 절차 (순서대로 실행)
-
-운영에서는 데모 시드를 실행할 수 없습니다. 첫 관리자는 제한된 권한의 DB 운영자가 별도로 준비해야 합니다. 실제 비밀번호·TOTP 키와 초대 코드 원문은 저장소나 로그에 남기지 마세요. 관리자 행에는 bcrypt(cost 12+) 비밀번호 해시, 승인 상태, `ADMIN` 역할과 인증 앱에 설정한 TOTP 키(16진수)를 등록합니다. TOTP 키는 DB 평문이므로 DB 및 백업 접근을 제한합니다. 이후 관리자가 로그인해 그룹과 초대 코드를 생성합니다. 초대 코드 원문은 발급 시 한 번만 표시되며 DB에는 SHA-256 해시만 저장합니다. `APP_URL`은 외부 HTTPS 주소로 설정하며, Nginx가 클라이언트의 `X-Real-IP`를 실제 클라이언트 IP로 덮어써야 합니다.
-
-Slice 10에서는 운영 배포 전에 마이그레이션 소유자와 런타임 DB 롤을 실제로 분리하고, 런타임 롤에 테이블 소유권이나 DDL 권한이 없으며 앱에 필요한 데이터 접근 권한만 있는지 검증합니다.
-
-1. **코드 배치 및 환경변수 설정**
-   ```bash
-   cd /home/ubuntu
-   git clone git@github.com:luda-data-ai-lab/NZ-kr-exchange.git
-   cd /home/ubuntu/NZ-kr-exchange
-   cp .env.example .env
-   # James가 .env에 운영 값 입력 (MOCK_MODE="false", 비소유자 런타임 롤의 DATABASE_URL, SESSION_SECRET 등)
-   ```
-2. **의존성 설치, 마이그레이션, 빌드**
-   - 마이그레이션 소유자의 접속 URL은 배포용 시크릿에서 가져와 `MIGRATION_DATABASE_URL`로 해당 작업에만 주입합니다. 마이그레이션 명령에만 `DATABASE_URL`을 덮어쓰며, 운영 앱의 `.env`나 pm2 설정에는 소유자 자격 증명을 넣지 않습니다.
-   ```bash
-   cd /home/ubuntu/NZ-kr-exchange
-   npm ci
-   DATABASE_URL="${MIGRATION_DATABASE_URL:?Provide the migration-owner connection URL}" npx prisma migrate deploy
-   # 운영 DB에서는 prisma db seed를 실행하지 않음 (개발·테스트, 별도 opt-in, 로컬 DB만 허용)
-   npm run build
-   ```
-3. **pm2 등록 및 기동**
-   - pm2 앱은 `.env`의 비소유자 런타임 `DATABASE_URL`을 사용합니다. 기동 환경에 소유자 자격 증명이나 `.env`의 값을 덮어쓰는 `DATABASE_URL`이 없는지 확인합니다.
-   ```bash
-   cd /home/ubuntu/NZ-kr-exchange
-   pm2 start ecosystem.config.cjs
-   pm2 save
-   ```
-4. **현재 Nginx 설정 확인 (수정 전 필수 대기)**
-   - James에게 아래 명령 실행 결과를 요청하고 출력을 확인한 뒤 Nginx 설정 파일을 작성/수정합니다.
-   ```bash
-   ls -la /etc/nginx/sites-enabled/
-   sudo nginx -T
-   ```
-5. **Nginx 사이트 등록 및 TLS 발급**
-   - 기존 `ludaresearch.org` 서브도메인 및 포트 충돌 확인 후 `/etc/nginx/sites-available/nzkr.ludaresearch.org` 작성 및 심볼릭 링크 생성.
-   ```bash
-   sudo nginx -t
-   sudo systemctl reload nginx
-   sudo certbot --nginx -d nzkr.ludaresearch.org
-   ```
-6. **배포 후 검증**
-   - `https://nzkr.ludaresearch.org` 접속 확인(비로그인 시 내부 데이터 미노출, `robots.txt` 확인), KR/EN 전환 및 매뉴얼 링크 확인, `pm2 logs nz-kr-exchange --lines 50`으로 에러/시크릿 미노출 확인.
+CI `verify`는 설치, 린트, 타입 검사, Vitest, 빌드를 확인합니다. 로컬 PostgreSQL과 브라우저 점검은 별도입니다. 실제 EC2의 네트워크 격리, 런타임 DB 권한, TLS 및 Nginx 경유 최종 응답 헤더는 운영 배포 중 직접 확인합니다.

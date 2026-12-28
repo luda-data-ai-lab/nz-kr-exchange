@@ -1,4 +1,4 @@
-# NZ-KR Exchange 사용자 매뉴얼 (Slice 9)
+# NZ-KR Exchange 사용자 매뉴얼 (Slice 10)
 
 NZ-KR Exchange는 뉴질랜드와 한국 학생을 위한 비공개 언어 교환 커뮤니티입니다.
 홈 화면에서 뉴질랜드(Pacific/Auckland)와 한국(Asia/Seoul) 학생이 각자의 편한 시간에 참여하는 비동기 언어 교환을 소개합니다. 초대 코드로 가입을 신청하고 관리자 승인 후 로그인하면 배정된 그룹에서 메시지와 일기를 나눌 수 있습니다.
@@ -81,14 +81,12 @@ NZ-KR Exchange는 뉴질랜드와 한국 학생을 위한 비공개 언어 교�
 
 ## Windows PowerShell에서 실행
 
-Node.js 22.12 이상(22.x)과 npm이 필요합니다. 이 슬라이스의 Mock 모드는 외부 서비스 키나 PostgreSQL 없이 실행됩니다.
+Node.js 22.12 이상(22.x)과 npm이 필요합니다. 로컬 개발은 기본 Mock 모드로 실행되며 외부 서비스 키나 PostgreSQL이 필요하지 않습니다.
 
 ```powershell
-Set-Location 'D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange'
-Copy-Item .env.example .env
+Set-Location "D:\01_luda\project\luda-data-ai-lab\nz-kr-exchange"; if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 npm ci
-$env:MOCK_MODE = 'true'
-npm run dev
+$env:MOCK_MODE="true"; npm run dev
 ```
 
 기존 `.env`가 있다면 복사 단계는 건너뜁니다. 실제 값을 커밋하거나 공유하지 마세요. 서버가 실행되면 브라우저에서 다음 주소를 여세요.
@@ -102,6 +100,10 @@ npm run dev
 
 로컬에서 음성 답장을 시험하려면 FFmpeg와 FFprobe를 설치하고, 서버를 켜기 전에 PowerShell에서 `Get-Command ffmpeg,ffprobe`로 확인하세요. 두 도구 중 하나라도 없으면 음성 설정을 끈 상태로 두세요.
 
+## Ubuntu EC2 배포
+
+Slice 10은 배포 템플릿과 [EC2 배포 가이드](https://github.com/luda-data-ai-lab/NZ-kr-exchange/blob/main/docs/ec2-deploy-guide.md)(`docs/ec2-deploy-guide.md`)를 제공합니다. 로컬·CI 검사만으로 실제 운영 사이트를 검증할 수 없습니다. 운영 담당자는 <https://nzkr.ludaresearch.org:443>을 공유하기 전에 네트워크 격리, PostgreSQL 롤 분리와 Nginx를 거친 최종 HTTPS 응답을 검증해야 합니다. 디코더 동시 실행 및 저장량 한도를 마련하기 전에는 음성 전송을 끈 상태로 유지합니다.
+
 ## 예정 기능
 
-학생이 그룹에 공유하는 퀴즈와 보호자 전용(`GUARDIAN`) 읽기 계정은 이후 범위이며 Slice 9에는 포함되지 않습니다.
+학생이 그룹에 공유하는 퀴즈와 보호자 전용(`GUARDIAN`) 읽기 계정은 Slice 10에서 제공하지 않습니다.

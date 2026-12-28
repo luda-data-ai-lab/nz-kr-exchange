@@ -1,4 +1,4 @@
-# NZ-KR Exchange user manual (Slice 9)
+# NZ-KR Exchange user manual (Slice 10)
 
 NZ-KR Exchange is a private language exchange community for students in New Zealand and Korea.
 The home page introduces asynchronous language practice between New Zealand (Pacific/Auckland) and Korea (Asia/Seoul). Apply with an invitation and log in after approval to exchange messages and diary entries in your assigned groups.
@@ -81,14 +81,12 @@ The server checks titles, messages, diary entries and all note fields for links,
 
 ## Run locally from Windows PowerShell
 
-Use Node.js 22.12 or later in the 22.x release line, and npm. This slice runs in mock mode without external service keys or PostgreSQL.
+Use Node.js 22.12 or later in the 22.x release line, and npm. Local development defaults to mock mode and does not require external service keys or PostgreSQL.
 
 ```powershell
-Set-Location 'D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange'
-Copy-Item .env.example .env
+Set-Location "D:\01_luda\project\luda-data-ai-lab\nz-kr-exchange"; if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 npm ci
-$env:MOCK_MODE = 'true'
-npm run dev
+$env:MOCK_MODE="true"; npm run dev
 ```
 
 Skip the copy step if you already have a `.env`. Never commit or share real values. Once the server is running, open:
@@ -102,6 +100,10 @@ Open **Development-only demo accounts** on the login page for the sample account
 
 To try voice replies locally, install FFmpeg and FFprobe and confirm both are on your PATH with `Get-Command ffmpeg,ffprobe` in PowerShell before starting the server. Leave the voice setting off if either tool is unavailable.
 
+## Ubuntu EC2 deployment
+
+Slice 10 provides deployment templates and the [EC2 deployment guide](https://github.com/luda-data-ai-lab/NZ-kr-exchange/blob/main/docs/ec2-deploy-guide.md) (`docs/ec2-deploy-guide.md`). Local and CI checks do not verify the live site. Before sharing <https://nzkr.ludaresearch.org:443>, the operator must verify network isolation, PostgreSQL role separation, and the final HTTPS response through Nginx. Leave voice uploads off until decoder concurrency and storage limits are in place.
+
 ## Planned features
 
-Student-created quizzes shared within groups and a read-only guardian role are planned, not available in Slice 9.
+Student-created quizzes shared within groups and a read-only guardian role are not available in Slice 10.

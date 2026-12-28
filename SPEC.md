@@ -1,6 +1,6 @@
 # 뉴질랜드-한국 학생 언어교환 플랫폼 기획서 (`SPEC.md`)
 
-> 상태: 승인됨 — Slice 0 진행 중<br>
+> 상태: Slice 10 배포 설정 및 가이드 구현; 실제 EC2 배포 전<br>
 > 저장소: `luda-data-ai-lab/NZ-kr-exchange`<br>
 > 예정 운영 도메인: `https://nzkr.ludaresearch.org` (확정 시 변경)
 
@@ -106,3 +106,4 @@
 - **모바일·태블릿 친화적 반응형 UI**: 학생들이 폰/태블릿/PC에서 쉽게 사용. 레이아웃 변경 시 데스크톱+모바일 2종 목업 비교 후 확정.
 - **시간대 정확성**: DB는 UTC 저장, UI는 `Pacific/Auckland` ↔ `Asia/Seoul` DST 자동 변환.
 - **완전 비공개 기본값**: 비로그인·미승인 사용자는 어떤 회원 목록·게시글·프로필도 조회할 수 없음(검색엔진 인덱싱 차단 `robots.txt` + `noindex`).
+- **운영 배포 (Slice 10)**: [EC2 배포 가이드](docs/ec2-deploy-guide.md)는 비루트 PM2, Nginx/Certbot, PostgreSQL 마이그레이션 소유자와 비소유자 런타임 롤 분리, 보관·파기 및 음성 운영 한도 절차를 제공합니다. CI는 저장소의 린트·타입·Vitest·빌드를 검사하며 실제 EC2 격리, DB 권한, TLS 및 Nginx 경유 최종 응답 헤더 검증은 배포 담당자가 수행합니다.
