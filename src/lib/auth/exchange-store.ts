@@ -14,12 +14,14 @@ export type ExchangeData = {
 export interface ExchangeStore {
   groups(userId: string, paging: ExchangePaging): Promise<ExchangeGroup[]>;
   isMember(groupId: string, userId: string): Promise<boolean>;
-  threads(groupId: string, paging: ExchangePaging): Promise<Thread[]>;
+  threads(groupId: string, paging: ExchangePaging, hiddenIds: string[]): Promise<Thread[]>;
   thread(id: string): Promise<Thread | null>;
-  messages(threadId: string, paging: ExchangePaging): Promise<ExchangeRow<Message>[]>;
-  entries(groupId: string, paging: ExchangePaging): Promise<Entry[]>;
+  messages(threadId: string, paging: ExchangePaging, hiddenIds: string[]): Promise<ExchangeRow<Message>[]>;
+  entries(groupId: string, paging: ExchangePaging, hiddenIds: string[]): Promise<Entry[]>;
   entry(id: string): Promise<Entry | null>;
-  notes(entryId: string, paging: ExchangePaging): Promise<Note[]>;
+  message(id: string): Promise<ExchangeRow<Message> | null>;
+  note(id: string): Promise<Note | null>;
+  notes(entryId: string, paging: ExchangePaging, hiddenIds: string[]): Promise<Note[]>;
   createThread(data: New<MessageThread>): Promise<Thread>;
   createMessage(data: New<Message>): Promise<ExchangeRow<Message>>;
   createEntry(data: New<DiaryEntry>): Promise<Entry>;
@@ -29,6 +31,7 @@ export interface ExchangeStore {
 const author = { author: { select: { nickname: true, avatarPreset: true } } } as const;
 const createdOrder = [{ createdAt: "desc" }, { id: "desc" }] as const;
 const updatedOrder = [{ updatedAt: "desc" }, { id: "desc" }] as const;
+const visible = (hiddenIds: string[]) => ({ authorId: { notIn: hiddenIds } });
 const windowFor = ({ offset, limit }: ExchangePaging) => ({ skip: offset, take: limit + 1 });
 
 export function prismaExchange(db: Prisma.TransactionClient): ExchangeStore {
@@ -41,20 +44,22 @@ export function prismaExchange(db: Prisma.TransactionClient): ExchangeStore {
       return Boolean(await db.groupMembership.findUnique({ where: { groupId_userId: { groupId, userId } },
         select: { id: true } }));
     },
-    threads: (groupId, paging) => db.messageThread.findMany({
-      where: { groupId }, orderBy: [...updatedOrder], include: author, ...windowFor(paging),
+    threads: (groupId, paging, hiddenIds) => db.messageThread.findMany({
+      where: { groupId, ...visible(hiddenIds) }, orderBy: [...updatedOrder], include: author, ...windowFor(paging),
     }),
     thread: (id) => db.messageThread.findUnique({ where: { id }, include: author }),
-    messages: (threadId, paging) => db.message.findMany({
-      where: { threadId }, orderBy: [...createdOrder], include: author, ...windowFor(paging),
+    messages: (threadId, paging, hiddenIds) => db.message.findMany({
+      where: { threadId, ...visible(hiddenIds) }, orderBy: [...createdOrder], include: author, ...windowFor(paging),
     }),
-    entries: (groupId, paging) => db.diaryEntry.findMany({
-      where: { groupId }, orderBy: [...createdOrder], include: author, ...windowFor(paging),
+    entries: (groupId, paging, hiddenIds) => db.diaryEntry.findMany({
+      where: { groupId, ...visible(hiddenIds) }, orderBy: [...createdOrder], include: author, ...windowFor(paging),
     }),
     entry: (id) => db.diaryEntry.findUnique({ where: { id }, include: author }),
-    notes: (entryId, paging) => db.diaryNote.findMany({
-      where: { entryId }, orderBy: [...createdOrder], include: author, ...windowFor(paging),
+    notes: (entryId, paging, hiddenIds) => db.diaryNote.findMany({
+      where: { entryId, ...visible(hiddenIds) }, orderBy: [...createdOrder], include: author, ...windowFor(paging),
     }),
+    message: (id) => db.message.findUnique({ where: { id }, include: author }),
+    note: (id) => db.diaryNote.findUnique({ where: { id }, include: author }),
     createThread: (data) => db.messageThread.create({ data, include: author }),
     async createMessage(data) {
       await db.messageThread.updateMany({ where: { id: data.threadId, updatedAt: { lt: data.createdAt } },
@@ -83,8 +88,9 @@ export function mockExchange(state: { exchange: ExchangeData; groups: Group[]; m
     rows.push(row);
     return withAuthor(row);
   }
-  function listNotes(entryId: string, page: ExchangePaging) {
-    return paging(notes.filter((row) => row.entryId === entryId).sort(created), page).map(withAuthor);
+  function find<T extends { id: string; authorId: string }>(rows: T[], id: string) {
+    const row = rows.find((row) => row.id === id);
+    return row ? withAuthor(row) : null;
   }
   return {
     async groups(userId, page) {
@@ -94,25 +100,26 @@ export function mockExchange(state: { exchange: ExchangeData; groups: Group[]; m
     async isMember(groupId, userId) {
       return state.memberships.some((row) => row.groupId === groupId && row.userId === userId);
     },
-    async threads(groupId, page) {
-      return paging(threads.filter((row) => row.groupId === groupId)
+    async threads(groupId, page, hiddenIds) {
+      return paging(threads.filter((row) => row.groupId === groupId && !hiddenIds.includes(row.authorId))
         .sort(newest((row: MessageThread) => row.updatedAt)), page).map(withAuthor);
     },
-    async thread(id) {
-      const row = threads.find((row) => row.id === id);
-      return row ? withAuthor(row) : null;
+    async thread(id) { return find(threads, id); },
+    async messages(threadId, page, hiddenIds) {
+      return paging(messages.filter((row) => row.threadId === threadId && !hiddenIds.includes(row.authorId))
+        .sort(created), page).map(withAuthor);
     },
-    async messages(threadId, page) {
-      return paging(messages.filter((row) => row.threadId === threadId).sort(created), page).map(withAuthor);
+    async entries(groupId, page, hiddenIds) {
+      return paging(entries.filter((row) => row.groupId === groupId && !hiddenIds.includes(row.authorId))
+        .sort(created), page).map(withAuthor);
     },
-    async entries(groupId, page) {
-      return paging(entries.filter((row) => row.groupId === groupId).sort(created), page).map(withAuthor);
+    async entry(id) { return find(entries, id); },
+    async notes(entryId, page, hiddenIds) {
+      return paging(notes.filter((row) => row.entryId === entryId && !hiddenIds.includes(row.authorId))
+        .sort(created), page).map(withAuthor);
     },
-    async entry(id) {
-      const row = entries.find((row) => row.id === id);
-      return row ? withAuthor(row) : null;
-    },
-    async notes(entryId, page) { return listNotes(entryId, page); },
+    async message(id) { return find(messages, id); },
+    async note(id) { return find(notes, id); },
     async createThread(data) { return add(threads, data); },
     async createMessage(data) {
       const thread = threads.find(({ id }) => id === data.threadId)!;

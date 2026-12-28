@@ -5,6 +5,7 @@ import { exchangeLengths, type ExchangeThread, type MessagesView } from "../lib/
 import { ExchangeByline, ExchangeField, ExchangeForm, ExchangeLayout, ExchangePagination,
   exchangeButton, exchangeCard, useExchange } from "./ExchangeControls";
 import { useLocale } from "./LocaleProvider";
+import { BlockedMembers, SafetyActions } from "./SafetyActions";
 
 const endpoint = "/api/messages";
 const emptyDraft = { title: "", body: "" };
@@ -18,6 +19,11 @@ export function MessagesHub() {
   const [draft, setDraft] = useState<(typeof emptyDraft & { groupId: string })>();
   const newThread = draft?.groupId === groupId && draft ? draft : emptyDraft;
   const posted = ({ thread }: { thread: ExchangeThread }) => state.saved(thread.id);
+
+  function actions(targetType: "THREAD" | "MESSAGE", targetId: string, author: string) {
+    return author !== view?.viewer &&
+      <SafetyActions targetType={targetType} targetId={targetId} author={author} blocked={state.reset} />;
+  }
 
   function editDraft(field: keyof typeof emptyDraft, value: string) {
     if (!groupId) return;
@@ -44,6 +50,7 @@ export function MessagesHub() {
           className="max-w-full text-left font-semibold text-teal-900 underline"
           onClick={() => state.detail(thread.id)}>{thread.title}</button>
         <ExchangeByline author={thread.author} timestamp={thread.createdAt} />
+        {actions("THREAD", thread.id, thread.author.nickname)}
       </div>)}
       <ExchangePagination page={view.threads} change={state.page} label={t.threads} />
     </section>}
@@ -53,6 +60,7 @@ export function MessagesHub() {
       {conversation.messages.items.map((message) => <article className={exchangeCard} key={message.id}>
         <ExchangeByline author={message.author} timestamp={message.createdAt} />
         <p className="whitespace-pre-wrap">{message.body}</p>
+        {actions("MESSAGE", message.id, message.author.nickname)}
       </article>)}
       <ExchangePagination page={conversation.messages} change={(offset) => state.detail(conversation.thread.id, offset)}
         label={t.messages} />
@@ -60,5 +68,6 @@ export function MessagesHub() {
         <ExchangeField name="body" label={t.replyField} maxLength={exchangeLengths.body} multiline />
       </ExchangeForm>
     </section>}
+    <BlockedMembers changed={state.reset} />
   </ExchangeLayout>;
 }

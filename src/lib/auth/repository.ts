@@ -10,6 +10,7 @@ import { createAuthDatabase } from "./database";
 import { demoData } from "./demo";
 import { mockExchange, prismaExchange, type ExchangeData, type ExchangeStore } from "./exchange-store";
 import { defaultSettings, type AdminSettings } from "./public";
+import { mockReports, prismaReports, type ReportData, type ReportStore } from "./report-store";
 
 type UserChanges = Partial<Pick<User, "passwordHash" | "status" | "tokenVersion" | "mustChangePassword" |
   "tempPasswordUsed" | "tempPasswordExpiresAt" | "lastTotpStep" | "approvedById" | "approvedAt" | "avatarPreset">>;
@@ -49,6 +50,7 @@ function matchesSafetyFilter(flag: SafetyFlag, filter: SafetyFlagFilter) {
 
 export interface AuthTransaction {
   exchange: ExchangeStore;
+  reports: ReportStore;
   learning: { [K in LearningKind]: LearningStore<LearningContent[K]> };
   featuredTopic(cadence: TopicCadence, rotation: number): Promise<LearningRow<LearningContent["topics"]> | null>;
   userByNickname(nickname: string): Promise<User | null>;
@@ -149,6 +151,7 @@ function prismaTransaction(db: Prisma.TransactionClient): AuthTransaction {
   return {
     learning,
     exchange: prismaExchange(db),
+    reports: prismaReports(db),
     async featuredTopic(cadence, rotation) {
       const where = { cadence, active: true };
       const count = await db.topicCard.count({ where });
@@ -286,6 +289,7 @@ export class PrismaAuthRepository implements AuthRepository {
 
 type MockState = {
   exchange: ExchangeData;
+  safety: ReportData;
   learning: { [K in LearningKind]: LearningRow<LearningContent[K]>[] };
   users: User[];
   profiles: Profile[];
@@ -342,6 +346,7 @@ function mockTransaction(state: MockState): AuthTransaction {
   }
   return {
     exchange: mockExchange(state),
+    reports: mockReports(state),
     learning: {
       topics: mockLearningStore<LearningContent["topics"]>(state.learning.topics),
       phrases: mockLearningStore<LearningContent["phrases"]>(state.learning.phrases),
@@ -484,6 +489,7 @@ export class MockAuthRepository implements AuthRepository {
     Partial<Awaited<ReturnType<typeof demoData>>>> = demoData()) {
     this.state = seed.then(({ users, inviteCode, group, memberships, settings, learning, exchange }) => ({
       users, profiles: [], invites: [inviteCode], sessions: [], audit: [], safetyFlags: [], rates: new Map(),
+      safety: { blocks: [], reports: [] },
       groups: group ? [group] : [], memberships: memberships ?? [],
       settings: settings ?? { ...defaultSettings, id: "default", updatedAt: new Date(), updatedById: null },
       learning: learning ?? { topics: [], phrases: [], quizzes: [] },

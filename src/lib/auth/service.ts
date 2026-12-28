@@ -6,6 +6,8 @@ import { entryDto, entryInput, exchangeId, exchangePage, exchangePageSize, excha
 import { learningFields, maxChoiceLength, phraseCategories, topicCadences, type AdminLearningCatalog, type LearningCatalog,
   type LearningContent, type LearningKind, type QuizGrade, type StudentTopic } from "../learning";
 import { interestPresets, languageLevels, languages, timeZones, type OwnProfile, type ProfileSettings } from "../profile";
+import { blockDto, blockInput, reportDto, reportFilters, reportInput, type BlockList, type ContentReference,
+  type ReportEvidence, type ReportPage } from "../reports";
 import { checkSafety, safetyFlagFilters, safetyReviewReasons, safetyReviewStatuses,
   type SafetyCategory, type SafetyContext, type SafetyFlagEntry, type SafetyFlagPage } from "../safety-filter";
 import { digest, hashPassword, randomCredential, verifyPassword } from "./credentials";
@@ -16,6 +18,9 @@ import { verifyTotp } from "./totp";
 
 const hour = 3_600_000;
 const day = 24 * hour;
+const exchangeLimits = {
+  exchange_read: [60, 120], exchange_write: [20, 80], safety_report: [10, 40], safety_block: [20, 80],
+} as const;
 const activityInterval = 60_000;
 const loginFailureWindow = 60_000;
 const loginFailureLimit = 20;
@@ -471,10 +476,12 @@ export class AuthService {
     }, write ? undefined : "snapshot");
   }
 
-  private async exchangeTransaction<T>(token: string | undefined, ip: string, write: boolean,
+  private async exchangeTransaction<T>(token: string | undefined, ip: string, bucket: keyof typeof exchangeLimits,
     work: (tx: AuthTransaction, user: User, now: Date) => Promise<T>) {
+    const write = bucket !== "exchange_read";
     const actor = await this.repository.transaction((tx) => requireApprovedUser(tx, token, this.clock()), "snapshot");
-    await this.rateLimit(write ? "exchange_write" : "exchange_read", ip, actor.user.id, write ? 20 : 60, write ? 80 : 120);
+    const [limit, ipLimit] = exchangeLimits[bucket];
+    await this.rateLimit(bucket, ip, actor.user.id, limit, ipLimit);
     const { value, session, role, now } = await this.repository.transaction(async (tx) => {
       if (write) await tx.lockUser(actor.user.id);
       const now = this.clock();
@@ -488,6 +495,10 @@ export class AuthService {
   private async exchangeGroup(tx: AuthTransaction, userId: string, groupId: string | null) {
     if (!groupId || !await tx.exchange.isMember(groupId, userId)) fail(403, "FORBIDDEN");
     return groupId;
+  }
+
+  private async visibleTo(tx: AuthTransaction, userId: string, authorId: string) {
+    if ((await tx.reports.hiddenUserIds(userId)).includes(authorId)) fail(403, "FORBIDDEN");
   }
 
   private async exchangeSelection(tx: AuthTransaction, userId: string, params: URLSearchParams,
@@ -507,38 +518,42 @@ export class AuthService {
   }
 
   async messages(token: string | undefined, ip: string, params = new URLSearchParams()): Promise<MessagesView> {
-    return this.exchangeTransaction(token, ip, false, async (tx, user) => {
+    return this.exchangeTransaction(token, ip, "exchange_read", async (tx, user) => {
       const id = params.has("threadId") ? exchangeId(params.get("threadId")) : undefined;
       if (id === null) fail(400, "INVALID_INPUT");
       const thread = id ? await tx.exchange.thread(id) : null;
       if (id && !thread) fail(403, "FORBIDDEN");
+      const hidden = await tx.reports.hiddenUserIds(user.id);
+      if (thread && hidden.includes(thread.authorId)) fail(403, "FORBIDDEN");
       const { groups, groupId, paging, detailPaging } = await this.exchangeSelection(tx, user.id, params, thread?.groupId);
-      const threads = groupId ? await tx.exchange.threads(groupId, paging) : [];
+      const threads = groupId ? await tx.exchange.threads(groupId, paging, hidden) : [];
       const conversation = thread ? {
         thread: threadDto(thread),
-        messages: exchangePage((await tx.exchange.messages(thread.id, detailPaging)).map(messageDto), detailPaging),
+        messages: exchangePage((await tx.exchange.messages(thread.id, detailPaging, hidden)).map(messageDto), detailPaging),
       } : null;
-      return { groups, groupId, threads: exchangePage(threads.map(threadDto), paging), conversation };
+      return { viewer: user.nickname, groups, groupId, threads: exchangePage(threads.map(threadDto), paging), conversation };
     });
   }
 
   async diary(token: string | undefined, ip: string, params = new URLSearchParams()): Promise<DiaryView> {
-    return this.exchangeTransaction(token, ip, false, async (tx, user) => {
+    return this.exchangeTransaction(token, ip, "exchange_read", async (tx, user) => {
       const id = params.has("entryId") ? exchangeId(params.get("entryId")) : undefined;
       if (id === null) fail(400, "INVALID_INPUT");
       const entry = id ? await tx.exchange.entry(id) : null;
       if (id && !entry) fail(403, "FORBIDDEN");
+      const hidden = await tx.reports.hiddenUserIds(user.id);
+      if (entry && hidden.includes(entry.authorId)) fail(403, "FORBIDDEN");
       const { groups, groupId, paging, detailPaging } = await this.exchangeSelection(tx, user.id, params, entry?.groupId);
-      const rows = exchangePage(groupId ? await tx.exchange.entries(groupId, paging) : [], paging);
+      const rows = exchangePage(groupId ? await tx.exchange.entries(groupId, paging, hidden) : [], paging);
       const preview = { offset: 0, limit: exchangePageSize };
       const entries = await Promise.all(rows.items.map(async (row) => ({
-        ...entryDto(row), notes: exchangePage((await tx.exchange.notes(row.id, preview)).map(noteDto), preview),
+        ...entryDto(row), notes: exchangePage((await tx.exchange.notes(row.id, preview, hidden)).map(noteDto), preview),
       })));
       const discussion = entry ? {
         entry: entryDto(entry),
-        notes: exchangePage((await tx.exchange.notes(entry.id, detailPaging)).map(noteDto), detailPaging),
+        notes: exchangePage((await tx.exchange.notes(entry.id, detailPaging, hidden)).map(noteDto), detailPaging),
       } : null;
-      return { groups, groupId, entries: { ...rows, items: entries }, discussion };
+      return { viewer: user.nickname, groups, groupId, entries: { ...rows, items: entries }, discussion };
     });
   }
 
@@ -546,7 +561,7 @@ export class AuthService {
     prepare: (tx: AuthTransaction, user: User, now: Date) => Promise<{
       texts: string[]; save: () => Promise<T>;
     }>) {
-    const result = await this.exchangeTransaction(token, ip, true, async (tx, user, now) => {
+    const result = await this.exchangeTransaction(token, ip, "exchange_write", async (tx, user, now) => {
       const { texts, save } = await prepare(tx, user, now);
       const keywords = (await tx.readSettings()).blockedKeywords;
       const categories = [...new Set(texts.flatMap((value) => checkSafety(value, keywords).categories))];
@@ -568,6 +583,7 @@ export class AuthService {
       const thread = "threadId" in input ? await tx.exchange.thread(input.threadId) : null;
       const title = "title" in input ? input.title : undefined;
       const groupId = await this.exchangeGroup(tx, user.id, "groupId" in input ? input.groupId : thread?.groupId ?? null);
+      if (thread) await this.visibleTo(tx, user.id, thread.authorId);
       return { texts: title ? [title, input.body] : [input.body], save: async () => {
         const parent = title ? await tx.exchange.createThread({
           groupId, title, authorId: user.id, createdAt: now, updatedAt: now,
@@ -607,6 +623,7 @@ export class AuthService {
       if (!input) fail(400, "INVALID_INPUT");
       const entry = await tx.exchange.entry(input.entryId);
       const groupId = await this.exchangeGroup(tx, user.id, entry?.groupId ?? null);
+      if (entry) await this.visibleTo(tx, user.id, entry.authorId);
       const texts = [input.body, input.originalExcerpt, input.suggestedText].filter((value) => value !== null);
       return { texts, save: async () => {
         const note = await tx.exchange.createNote({ ...input, authorId: user.id, createdAt: now });
@@ -616,6 +633,124 @@ export class AuthService {
         return { note: noteDto(note) };
       } };
     });
+  }
+
+  // Reports and blocks name a post, so members are only reachable through content in the actor's own group.
+  private async reportedContent(tx: AuthTransaction, user: User, { targetType, targetId }: ContentReference) {
+    const find = async () => {
+      if (targetType === "THREAD") {
+        const row = await tx.exchange.thread(targetId);
+        return row && { row, groupId: row.groupId, content: { title: row.title } };
+      }
+      if (targetType === "ENTRY") {
+        const row = await tx.exchange.entry(targetId);
+        return row && { row, groupId: row.groupId,
+          content: { title: row.title, body: row.body, language: row.language } };
+      }
+      if (targetType === "MESSAGE") {
+        const row = await tx.exchange.message(targetId);
+        const thread = row && await tx.exchange.thread(row.threadId);
+        return row && thread && { row, groupId: thread.groupId,
+          content: { parentTitle: thread.title, body: row.body } };
+      }
+      const row = await tx.exchange.note(targetId);
+      const entry = row && await tx.exchange.entry(row.entryId);
+      return row && entry && { row, groupId: entry.groupId, content: {
+        parentTitle: entry.title, body: row.body, kind: row.kind,
+        ...row.originalExcerpt !== null && { originalExcerpt: row.originalExcerpt },
+        ...row.suggestedText !== null && { suggestedText: row.suggestedText },
+      } };
+    };
+    const found = await find();
+    const groupId = await this.exchangeGroup(tx, user.id, found?.groupId ?? null);
+    if (!found) fail(403, "FORBIDDEN");
+    const { row, content } = found;
+    if (row.authorId === user.id) fail(400, "OWN_CONTENT");
+    const evidence: ReportEvidence = {
+      author: { nickname: row.author.nickname, avatarPreset: row.author.avatarPreset },
+      reporter: { nickname: user.nickname, avatarPreset: user.avatarPreset },
+      content: { type: targetType, id: row.id, createdAt: row.createdAt.toISOString(), ...content },
+    };
+    return { authorId: row.authorId, groupId, evidence };
+  }
+
+  async report(token: string | undefined, body: Record<string, unknown>, ip: string) {
+    return this.exchangeTransaction(token, ip, "safety_report", async (tx, user, now) => {
+      const input = reportInput(body);
+      if (!input) fail(400, "INVALID_INPUT");
+      const { authorId, groupId, evidence } = await this.reportedContent(tx, user, input);
+      const member = input.scope === "MEMBER";
+      const key = { kind: "REPORT", targetType: member ? "MEMBER" : input.targetType,
+        targetId: member ? authorId : input.targetId, reporterId: user.id };
+      if (!await tx.reports.hasOpenReport(key)) {
+        const report = await tx.reports.addReport({ ...key, reportedUserId: authorId, groupId,
+          reason: input.reason, evidence, createdAt: now });
+        await tx.addAudit({ actorId: user.id, targetUserId: authorId, action: "REPORT_SUBMITTED",
+          reason: "USER_REQUEST", metadata: { reportId: report.id, groupId }, createdAt: now });
+      }
+      return { ok: true };
+    });
+  }
+
+  async block(token: string | undefined, body: Record<string, unknown>, ip: string) {
+    return this.exchangeTransaction(token, ip, "safety_block", async (tx, user, now) => {
+      const input = blockInput(body);
+      if (!input) fail(400, "INVALID_INPUT");
+      const { authorId, groupId, evidence } = await this.reportedContent(tx, user, input);
+      if (!await tx.reports.findBlock(user.id, authorId)) {
+        const block = await tx.reports.addBlock({ blockerId: user.id, blockedId: authorId, createdAt: now });
+        const alert = await tx.reports.addReport({ kind: "BLOCK", targetType: "MEMBER", targetId: authorId,
+          reporterId: user.id, reportedUserId: authorId, groupId, reason: null, evidence, createdAt: now });
+        await tx.addAudit({ actorId: user.id, targetUserId: authorId, action: "USER_BLOCKED",
+          reason: "USER_REQUEST", metadata: { blockId: block.id, reportId: alert.id, groupId }, createdAt: now });
+      }
+      return { ok: true };
+    });
+  }
+
+  async blocks(token: string | undefined, ip: string, params = new URLSearchParams()): Promise<BlockList> {
+    return this.exchangeTransaction(token, ip, "exchange_read", async (tx, user) => {
+      const paging = exchangePaging(params);
+      if (!paging) fail(400, "INVALID_INPUT");
+      return exchangePage((await tx.reports.blocks(user.id, paging)).map(blockDto), paging);
+    });
+  }
+
+  async unblock(token: string | undefined, blockId: string, ip: string) {
+    return this.exchangeTransaction(token, ip, "safety_block", async (tx, user, now) => {
+      const block = await tx.reports.removeBlock(blockId, user.id);
+      if (!block) fail(404, "BLOCK_NOT_FOUND");
+      await tx.addAudit({ actorId: user.id, targetUserId: block.blockedId, action: "USER_UNBLOCKED",
+        reason: "USER_REQUEST", metadata: { blockId: block.id }, createdAt: now });
+      return { ok: true };
+    });
+  }
+
+  async safetyReports(token: string | undefined, params = new URLSearchParams()): Promise<ReportPage> {
+    return this.adminTransaction(token, async (tx, admin, now) => {
+      const filter = oneOf(reportFilters, params.get("filter") ?? "open");
+      const { offset, limit } = pagination(params, 20);
+      const reports = (await tx.reports.list(filter, offset, limit)).map(reportDto);
+      const openCount = await tx.reports.count("open");
+      const total = filter === "open" ? openCount : await tx.reports.count(filter);
+      if (reports.length) {
+        await tx.addAudit({ actorId: admin.id, targetUserId: admin.id, action: "SAFETY_REPORTS_VIEWED",
+          reason: "SAFETY_REVIEW", metadata: { reportIds: reports.map(({ id }) => id) }, createdAt: now });
+      }
+      return { reports, filter, offset, limit, total, openCount, hasMore: offset + reports.length < total };
+    }, true);
+  }
+
+  async reviewSafetyReport(token: string | undefined, id: string, body: Record<string, unknown>) {
+    return this.adminTransaction(token, async (tx, admin, now) => {
+      const status = oneOf(safetyReviewStatuses, body.status);
+      const reason = body.reason === undefined ? null : oneOf(safetyReviewReasons, body.reason);
+      const report = await tx.reports.review({ id, adminId: admin.id, status, reason, now });
+      if (!report) fail(404, "REPORT_NOT_OPEN");
+      await tx.addAudit({ actorId: admin.id, targetUserId: report.reportedUserId, action: "SAFETY_REPORT_REVIEWED",
+        reason: reason ?? "SAFETY_REVIEW", metadata: { reportId: report.id, status }, createdAt: now });
+      return { ok: true };
+    }, true);
   }
 
   async learning(token: string | undefined, ip: string, params = new URLSearchParams()): Promise<LearningCatalog> {
@@ -727,6 +862,7 @@ export class AuthService {
       })),
       audit: (await tx.recentAudit()).map(safeAudit),
       safety: await this.safetyCounts(tx),
+      openReports: await tx.reports.count("open"),
     }));
   }
 

@@ -6,10 +6,13 @@ import { languages } from "../lib/profile";
 import { ExchangeByline, ExchangeField, ExchangeForm, ExchangeLayout, ExchangePagination, ExchangeSelect,
   exchangeButton, exchangeCard, useExchange } from "./ExchangeControls";
 import { useLocale } from "./LocaleProvider";
+import { BlockedMembers, SafetyActions } from "./SafetyActions";
 
 const endpoint = "/api/diary";
 
-function DiaryNotes({ notes }: { notes: ExchangePage<ExchangeNote> }) {
+function DiaryNotes({ notes, viewer, blocked }: {
+  notes: ExchangePage<ExchangeNote>; viewer?: string; blocked: () => void;
+}) {
   const { messages: { exchange: t } } = useLocale();
   return <div className="space-y-3">
     {notes.items.length === 0 && <p>{t.noNotes}</p>}
@@ -21,6 +24,8 @@ function DiaryNotes({ notes }: { notes: ExchangePage<ExchangeNote> }) {
         <dt className="font-semibold">{t.original}</dt><dd className="whitespace-pre-wrap">{note.originalExcerpt}</dd>
         <dt className="font-semibold">{t.suggested}</dt><dd className="whitespace-pre-wrap">{note.suggestedText}</dd>
       </dl>}
+      {note.author.nickname !== viewer &&
+        <SafetyActions targetType="NOTE" targetId={note.id} author={note.author.nickname} blocked={blocked} />}
     </article>)}
   </div>;
 }
@@ -58,8 +63,10 @@ export function DiaryHub() {
         <h3 className="text-lg font-semibold" lang={entry.language}>{entry.title}</h3>
         <ExchangeByline author={entry.author} timestamp={entry.createdAt} />
         <p className="whitespace-pre-wrap" lang={entry.language}>{entry.body}</p>
+        {entry.author.nickname !== view.viewer && <SafetyActions targetType="ENTRY" targetId={entry.id}
+          author={entry.author.nickname} blocked={state.reset} />}
         {discussion?.entry.id !== entry.id && <>
-          <DiaryNotes notes={entry.notes} />
+          <DiaryNotes notes={entry.notes} viewer={view.viewer} blocked={state.reset} />
           <button className={exchangeButton} type="button" onClick={() => state.detail(entry.id)}>{t.openNotes}</button>
         </>}
       </article>)}
@@ -68,9 +75,10 @@ export function DiaryHub() {
     {discussion && <section className="space-y-3">
       <h2 className="text-xl font-bold">{t.notes} · <span lang={discussion.entry.language}>{discussion.entry.title}</span></h2>
       <button type="button" className={exchangeButton} onClick={() => state.detail()}>{t.closeNotes}</button>
-      <DiaryNotes notes={discussion.notes} />
+      <DiaryNotes notes={discussion.notes} viewer={view?.viewer} blocked={state.reset} />
       <ExchangePagination page={discussion.notes} change={(offset) => state.detail(discussion.entry.id, offset)} label={t.notes} />
       <NoteForm key={discussion.entry.id} entryId={discussion.entry.id} saved={() => state.saved(discussion.entry.id)} />
     </section>}
+    <BlockedMembers changed={state.reset} />
   </ExchangeLayout>;
 }

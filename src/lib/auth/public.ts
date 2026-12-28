@@ -35,6 +35,7 @@ export type PublicSettings = Pick<AdminSettings, "serviceNameKo" | "serviceNameE
 export type AdminOverview = {
   members: AdminMember[];
   safety: SafetyCounts;
+  openReports: number;
   audit: { id: string; actorId: string; targetUserId: string; action: string; reason: string;
     resource: string | null; createdAt: string }[];
 };

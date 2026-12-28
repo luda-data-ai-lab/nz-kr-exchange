@@ -51,6 +51,8 @@ model User {
   messages              Message[]
   diaryEntries          DiaryEntry[]
   diaryNotes            DiaryNote[]
+  blocksMade            UserBlock[]   @relation("blocker")
+  blocksReceived        UserBlock[]   @relation("blocked")
 }
 
 model Group {
@@ -288,4 +290,37 @@ model QuizQuestion {
 
   @@index([active, sortOrder, id])
   @@index([sortOrder, id])
+}
+
+model UserBlock {
+  id        String   @id @default(cuid())
+  blockerId String
+  blocker   User     @relation("blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String
+  blocked   User     @relation("blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+// No relations: evidence must outlive the content and accounts it describes.
+model SafetyReport {
+  id             String           @id @default(cuid())
+  kind           String
+  targetType     String
+  targetId       String
+  reporterId     String
+  reportedUserId String
+  groupId        String
+  reason         String?
+  evidence       Json
+  status         SafetyFlagStatus @default(OPEN)
+  reviewedById   String?
+  reviewedAt     DateTime?
+  reviewNote     String?
+  createdAt      DateTime         @default(now())
+
+  @@index([status, createdAt, id])
+  @@index([reporterId, targetId])
 }
