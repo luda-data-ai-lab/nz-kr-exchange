@@ -274,6 +274,16 @@ describe("administrator catalog writes", () => {
     expect((await save(["Polish", "polish"])).status).toBe(200);
   });
 
+  it("rejects canonically equivalent NFC and NFD Hangul quiz choices", async () => {
+    const composed = "안녕하세요";
+    const decomposed = composed.normalize("NFD");
+    expect(decomposed).not.toBe(composed);
+    const response = await saveQuiz(request(adminPath + "/quizzes", "admin", { ...quiz, choices: [composed, decomposed] }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "DUPLICATE_QUIZ_CHOICES" });
+    expect(await audit()).toEqual([]);
+  });
+
   it("filters late and nested text, stores only server-owned flag metadata and rechecks activation", async () => {
     const contact = "fictional-contact@example.invalid";
     const settings = await service.settings(tokens.admin);
