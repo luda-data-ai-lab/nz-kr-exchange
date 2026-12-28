@@ -69,4 +69,5 @@ it("scopes purges to approved IDs and restores the evidence trigger before commi
   expect(sql).toContain(`f."reviewedAt" < (NOW() AT TIME ZONE 'UTC') - INTERVAL '180 days'`);
   expect(sql).toContain(`r."reviewedAt" < (NOW() AT TIME ZONE 'UTC') - INTERVAL '365 days'`);
   expect(sql).toMatch(/DISABLE TRIGGER safety_report_evidence_immutable;[\s\S]+SET "evidenceAudio" = NULL, "evidenceAudioMime" = NULL[\s\S]+INSERT INTO public\."AuditLog"[\s\S]+ENABLE TRIGGER safety_report_evidence_immutable;\s+COMMIT;/);
+  expect(sql).toMatch(/SET "evidenceAudio" = NULL, "evidenceAudioMime" = NULL,\s+evidence = r.evidence #- '\{content,voiceClip\}'\s+FROM approved_reports/);
 });

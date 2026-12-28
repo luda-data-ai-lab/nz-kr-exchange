@@ -28,7 +28,8 @@ CREATE TEMP TABLE approved_reports (id text PRIMARY KEY) ON COMMIT DROP;
 ALTER TABLE public."SafetyReport" DISABLE TRIGGER safety_report_evidence_immutable;
 WITH purged AS (
     UPDATE public."SafetyReport" AS r
-    SET "evidenceAudio" = NULL, "evidenceAudioMime" = NULL
+    SET "evidenceAudio" = NULL, "evidenceAudioMime" = NULL,
+        evidence = r.evidence #- '{content,voiceClip}'
     FROM approved_reports AS approved
     WHERE r.id = approved.id AND r.status IN ('REVIEWED', 'DISMISSED')
       AND r."reviewedAt" < (NOW() AT TIME ZONE 'UTC') - INTERVAL '365 days'
