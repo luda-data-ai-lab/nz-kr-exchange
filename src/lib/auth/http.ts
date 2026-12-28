@@ -1,6 +1,6 @@
 import { isIP } from "node:net";
 import { NextResponse, type NextRequest } from "next/server";
-import { AuthError } from "./service";
+import { AuthError, SafetyBlockedError } from "./service";
 
 export const sessionCookie = "nzkr_session";
 
@@ -75,6 +75,9 @@ export async function authRoute(request: NextRequest, work: () => Promise<NextRe
     if ((request.method !== "GET" || checkReads) && !sameOrigin(request)) throw new AuthError(403, "INVALID_ORIGIN");
     return await work();
   } catch (error) {
+    if (error instanceof SafetyBlockedError) return json({
+      ok: false, error: error.code, categories: error.categories, escalated: error.escalated,
+    }, error.status);
     if (error instanceof AuthError) return json({ error: error.code }, error.status);
     const code = error instanceof Error && "code" in error && /^P[0-9]{4}$/.test(String(error.code))
       ? String(error.code) : undefined;

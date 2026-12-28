@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useLocale } from "./LocaleProvider";
 
 const tabs = [["/admin", "overview"], ["/admin/members", "members"],
-  ["/admin/invites", "invites"], ["/admin/settings", "settings"]] as const;
+  ["/admin/invites", "invites"], ["/admin/settings", "settings"], ["/admin/safety", "safety"]] as const;
 
 export function AdminNav() {
   const path = usePathname();
