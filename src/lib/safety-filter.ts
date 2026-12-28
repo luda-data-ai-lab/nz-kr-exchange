@@ -26,15 +26,17 @@ export type SafetyFlagEntry = {
 
 const separators = /[\s\p{P}\p{S}]+/gu;
 const collapse = (value: string) => value.replace(separators, "");
-const normalize = (value: string) => value.normalize("NFKC").replace(/\p{Default_Ignorable_Code_Point}/gu, "").toLowerCase();
+const normalize = (value: string) => value.normalize("NFKC").replace(/\p{Default_Ignorable_Code_Point}/gu, "");
 const obfuscated = (value: string) => [...value].join("[\\s._/·•-]*");
 
 const scheme = new RegExp(`(?:${obfuscated("http")}(?:[\\s._/·•-]*s)?\\s*:\\s*/\\s*/|${obfuscated("www")}\\s*\\.)`, "u");
 const tlds = "com net org kr nz io gg tv xyz ly gl app dev edu gov info biz online site uk au ca jp me to us".split(" ");
-const label = String.raw`[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`;
-const domainDot = String.raw`(?:\s+\.\s*|\.(?!\s))`;
-const domain = String.raw`${label}(?:${domainDot}${label}){0,7}${domainDot}(?:${tlds.join("|")})(?![a-z0-9_-])`;
-const bareDomain = new RegExp(`(?<![a-z0-9_-])${domain}`, "u");
+const anyCase = (value: string) => [...value].map((char) => `[${char}${char.toUpperCase()}]`).join("");
+const label = String.raw`[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?`;
+const domainTld = tlds.map(anyCase).join("|");
+const afterSpaceTld = tlds.map((tld) => tld.length === 2 ? tld : anyCase(tld)).join("|");
+const domain = String.raw`${label}(?:\s*\.\s*${label}){0,7}(?:(?:\s+\.\s*|\.)(?:${domainTld})|\.\s+(?:${afterSpaceTld}))(?![a-zA-Z0-9_-])`;
+const bareDomain = new RegExp(`(?<![a-zA-Z0-9_-])${domain}`, "u");
 const email = new RegExp(String.raw`[\p{L}\p{N}._%+-]\s*@\s*[\p{L}\p{N}-]{1,63}(?:\s*\.\s*[\p{L}\p{N}-]{1,63}){0,7}\s*\.\s*\p{L}{2,24}(?![\p{L}\p{N}_-])`, "u");
 const handle = /(?<![\p{L}\p{N}._%+-])@[\p{L}\p{N}_][\p{L}\p{N}_.-]{1,31}/u;
 const phoneCandidate = /(?:\+[ \t]*)?\d(?:[ \t()._\-·•/]*\d)*/gu;
@@ -49,7 +51,8 @@ const messengerKorean = ["카카오톡", "카톡", "인스타", "디스코드", 
 export function checkSafety(text: string, blockedKeywords: readonly string[] = []): {
   allowed: boolean; categories: SafetyCategory[]; matchedRules: string[];
 } {
-  const normalized = normalize(text);
+  const canonical = normalize(text);
+  const normalized = canonical.toLowerCase();
   const compact = collapse(normalized);
   const categories: SafetyCategory[] = [];
   const matchedRules: string[] = [];
@@ -59,7 +62,7 @@ export function checkSafety(text: string, blockedKeywords: readonly string[] = [
   };
 
   if (scheme.test(normalized)) match("url", "url_prefix");
-  if (bareDomain.test(normalized)) match("url", "domain");
+  if (bareDomain.test(canonical)) match("url", "domain");
   if (Array.from(normalized.matchAll(phoneCandidate)).some(([value]) => {
     const digits = value.replace(/\D/gu, "").length;
     return digits >= 7 && digits <= 15 && !calendarDate.test(value);
@@ -70,7 +73,7 @@ export function checkSafety(text: string, blockedKeywords: readonly string[] = [
     match("messenger_id", "messenger_keyword");
   }
   if (blockedKeywords.some((keyword) => {
-    const value = normalize(keyword).trim();
+    const value = normalize(keyword).toLowerCase().trim();
     if (!value) return false;
     const collapsed = collapse(value);
     return collapsed ? compact.includes(collapsed) : normalized.includes(value);
