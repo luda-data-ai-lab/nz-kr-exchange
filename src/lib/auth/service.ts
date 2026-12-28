@@ -132,12 +132,12 @@ function pagination(params: URLSearchParams, defaultLimit: number) {
   };
 }
 
-async function learningPage(tx: AuthTransaction, params: URLSearchParams, activeOnly: boolean) {
-  const { offset, limit } = pagination(params, activeOnly ? 50 : 20);
+async function learningPage(tx: AuthTransaction, { offset, limit }: { offset: number; limit: number },
+  activeOnly: boolean, featuredIds: string[] = []) {
   const { topics, phrases, quizzes } = tx.learning;
   const [topicRows, phraseRows, quizRows, topicCount, phraseCount, quizCount] = await Promise.all([
-    topics.list(offset, limit, activeOnly), phrases.list(offset, limit, activeOnly), quizzes.list(offset, limit, activeOnly),
-    topics.count(activeOnly), phrases.count(activeOnly), quizzes.count(activeOnly),
+    topics.list(offset, limit, activeOnly, featuredIds), phrases.list(offset, limit, activeOnly), quizzes.list(offset, limit, activeOnly),
+    topics.count(activeOnly, featuredIds), phrases.count(activeOnly), quizzes.count(activeOnly),
   ]);
   return { topics: topicRows, phrases: phraseRows, quizzes: quizRows, offset, limit,
     hasMore: { topics: offset + limit < topicCount, phrases: offset + limit < phraseCount, quizzes: offset + limit < quizCount } };
@@ -477,9 +477,12 @@ export class AuthService {
     const utcDay = Math.floor(now.getTime() / day);
     const { page, featuredDaily, featuredWeekly, session, role } = await this.repository.transaction(async (tx) => {
       const { user, session } = await requireApprovedUser(tx, token, now);
-      const [page, featuredDaily, featuredWeekly] = await Promise.all([
-        learningPage(tx, params, true), tx.featuredTopic("DAILY", utcDay), tx.featuredTopic("WEEKLY", Math.floor((utcDay + 3) / 7)),
+      const paging = pagination(params, 50);
+      const [featuredDaily, featuredWeekly] = await Promise.all([
+        tx.featuredTopic("DAILY", utcDay), tx.featuredTopic("WEEKLY", Math.floor((utcDay + 3) / 7)),
       ]);
+      const featuredIds = [featuredDaily, featuredWeekly].flatMap((card) => card ? [card.id] : []);
+      const page = await learningPage(tx, paging, true, featuredIds);
       return { page, featuredDaily, featuredWeekly, session, role: user.role };
     }, "snapshot");
     if (role === "MEMBER") await this.touch(session, now);
@@ -517,7 +520,7 @@ export class AuthService {
     const adminId = await this.adminTransaction(token, async (_tx, admin) => admin.id);
     await this.rateLimit("admin_learning_read", ip, adminId, 60, 120);
     return this.adminTransaction(token, async (tx) => {
-      const page = await learningPage(tx, params, false);
+      const page = await learningPage(tx, pagination(params, 20), false);
       return { ...page, topics: page.topics.map(editorEntry), phrases: page.phrases.map(editorEntry),
         quizzes: page.quizzes.map(editorEntry) };
     });

@@ -25,8 +25,8 @@ type SafetyReview = { flagId: string; adminId: string; status: SafetyReviewStatu
 type LearningWrite = { active: boolean; updatedById: string; updatedAt: Date };
 type LearningRow<T> = T & LearningWrite & { id: string; sortOrder: number; createdAt: Date };
 type LearningStore<T> = {
-  list(offset: number, limit: number, activeOnly: boolean): Promise<LearningRow<T>[]>;
-  count(activeOnly: boolean): Promise<number>;
+  list(offset: number, limit: number, activeOnly: boolean, excludeIds?: string[]): Promise<LearningRow<T>[]>;
+  count(activeOnly: boolean, excludeIds?: string[]): Promise<number>;
   find(id: string, activeOnly?: boolean): Promise<LearningRow<T> | null>;
   create(content: T, metadata: LearningWrite & { sortOrder: number; createdAt: Date }): Promise<LearningRow<T>>;
   update(id: string, metadata: LearningWrite & { sortOrder?: number }, content?: T): Promise<LearningRow<T>>;
@@ -96,28 +96,37 @@ export interface AuthRepository {
 function prismaTransaction(db: Prisma.TransactionClient): AuthTransaction {
   const learning: AuthTransaction["learning"] = {
     topics: {
-      list: (offset, limit, activeOnly) => db.topicCard.findMany({
-        where: activeOnly ? { active: true } : undefined, skip: offset, take: limit, orderBy: learningOrder,
+      list: (offset, limit, activeOnly, excludeIds: string[] = []) => db.topicCard.findMany({
+        where: { active: activeOnly ? true : undefined, id: { notIn: excludeIds } },
+        skip: offset, take: limit, orderBy: learningOrder,
       }),
-      count: (activeOnly) => db.topicCard.count({ where: activeOnly ? { active: true } : undefined }),
+      count: (activeOnly, excludeIds: string[] = []) => db.topicCard.count({
+        where: { active: activeOnly ? true : undefined, id: { notIn: excludeIds } },
+      }),
       find: (id, activeOnly) => db.topicCard.findUnique({ where: { id, active: activeOnly ? true : undefined } }),
       create: (content, metadata) => db.topicCard.create({ data: { ...content, ...metadata } }),
       update: (id, metadata, content) => db.topicCard.update({ where: { id }, data: { ...content, ...metadata } }),
     },
     phrases: {
-      list: (offset, limit, activeOnly) => db.phraseCard.findMany({
-        where: activeOnly ? { active: true } : undefined, skip: offset, take: limit, orderBy: learningOrder,
+      list: (offset, limit, activeOnly, excludeIds = []) => db.phraseCard.findMany({
+        where: { active: activeOnly ? true : undefined, id: { notIn: excludeIds } },
+        skip: offset, take: limit, orderBy: learningOrder,
       }),
-      count: (activeOnly) => db.phraseCard.count({ where: activeOnly ? { active: true } : undefined }),
+      count: (activeOnly, excludeIds = []) => db.phraseCard.count({
+        where: { active: activeOnly ? true : undefined, id: { notIn: excludeIds } },
+      }),
       find: (id, activeOnly) => db.phraseCard.findUnique({ where: { id, active: activeOnly ? true : undefined } }),
       create: (content, metadata) => db.phraseCard.create({ data: { ...content, ...metadata } }),
       update: (id, metadata, content) => db.phraseCard.update({ where: { id }, data: { ...content, ...metadata } }),
     },
     quizzes: {
-      list: (offset, limit, activeOnly) => db.quizQuestion.findMany({
-        where: activeOnly ? { active: true } : undefined, skip: offset, take: limit, orderBy: learningOrder,
+      list: (offset, limit, activeOnly, excludeIds = []) => db.quizQuestion.findMany({
+        where: { active: activeOnly ? true : undefined, id: { notIn: excludeIds } },
+        skip: offset, take: limit, orderBy: learningOrder,
       }),
-      count: (activeOnly) => db.quizQuestion.count({ where: activeOnly ? { active: true } : undefined }),
+      count: (activeOnly, excludeIds = []) => db.quizQuestion.count({
+        where: { active: activeOnly ? true : undefined, id: { notIn: excludeIds } },
+      }),
       find: (id, activeOnly) => db.quizQuestion.findUnique({ where: { id, active: activeOnly ? true : undefined } }),
       create: (content, metadata) => db.quizQuestion.create({ data: { ...content, ...metadata } }),
       update: (id, metadata, content) => db.quizQuestion.update({ where: { id }, data: { ...content, ...metadata } }),
@@ -291,14 +300,15 @@ function compareLearningRows(a: { id: string; sortOrder: number }, b: { id: stri
 }
 
 function mockLearningStore<T extends object>(rows: LearningRow<T>[]): LearningStore<T> {
-  const visible = (activeOnly: boolean) => rows.filter((row) => !activeOnly || row.active);
+  const visible = (activeOnly: boolean, excludeIds: string[] = []) =>
+    rows.filter((row) => (!activeOnly || row.active) && !excludeIds.includes(row.id));
   return {
-    async list(offset, limit, activeOnly) {
-      return visible(activeOnly)
+    async list(offset, limit, activeOnly, excludeIds) {
+      return visible(activeOnly, excludeIds)
         .sort(compareLearningRows)
         .slice(offset, offset + limit);
     },
-    async count(activeOnly) { return visible(activeOnly).length; },
+    async count(activeOnly, excludeIds) { return visible(activeOnly, excludeIds).length; },
     async find(id, activeOnly = false) { return visible(activeOnly).find((row) => row.id === id) ?? null; },
     async create(content, metadata) {
       const row = { ...content, ...metadata, id: randomUUID() };

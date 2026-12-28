@@ -142,6 +142,8 @@ live("PostgreSQL 17 authentication concurrency (disposable seeded DB)", () => {
     expect(seeded).toMatchObject({ limit: 50, topics: expect.any(Array), phrases: expect.any(Array), quizzes: expect.any(Array) });
     expect(seeded.featuredDaily).toMatchObject({ cadence: "DAILY" });
     expect(seeded.featuredWeekly).toMatchObject({ cadence: "WEEKLY" });
+    expect(seeded.topics.map(({ id }: { id: string }) => id)).not.toContain(seeded.featuredDaily.id);
+    expect(seeded.topics.map(({ id }: { id: string }) => id)).not.toContain(seeded.featuredWeekly.id);
     expect(seeded.quizzes.length).toBeGreaterThan(0);
     expect(Object.keys(seeded.quizzes[0]).sort()).toEqual(["choices", "id", "promptEn", "promptKo"]);
     expect((await call(adminLearningPath, { cookie: memberCookie })).status).toBe(403);

@@ -134,17 +134,35 @@ describe("student catalog and grading", () => {
       }
       for (let i = 0; i < 50; i++) await tx.learning.topics.create(topic, { ...metadata, sortOrder: i, createdAt: now });
     });
-    const firstPage = async () => (await read(request(path, "member"))).json();
-    const first = await firstPage();
+    const page = async (query = "") => (await read(request(path + query, "member"))).json();
+    const first = await page();
     expect(first.topics).toHaveLength(50);
     expect(first.topics.every(({ cadence }: { cadence: string }) => cadence === "DAILY")).toBe(true);
     expect(first.featuredWeekly).toMatchObject({ cadence: "WEEKLY" });
+    expect(first.hasMore.topics).toBe(true);
+    const second = await page("?offset=50");
+    expect(second.topics).toHaveLength(2);
+    expect(second.hasMore.topics).toBe(false);
+    const topicIds = [...first.topics, ...second.topics].map(({ id }) => id);
+    expect(topicIds).not.toContain(first.featuredDaily.id);
+    expect(topicIds).not.toContain(first.featuredWeekly.id);
+    const exactLastPage = await page("?offset=26&limit=26");
+    expect(exactLastPage.topics).toHaveLength(26);
+    expect(exactLastPage.hasMore.topics).toBe(false);
     await repository.transaction(async (tx) => {
       for (const row of demo.learning.topics.filter(({ cadence }) => cadence === "WEEKLY")) {
         await tx.learning.topics.update(row.id, { active: false, updatedById: accounts.admin, updatedAt: now });
       }
     });
-    expect((await firstPage()).featuredWeekly).toBeNull();
+    expect((await page()).featuredWeekly).toBeNull();
+    await repository.transaction(async (tx) => {
+      for (const row of await tx.learning.topics.list(0, 100, true)) {
+        if (row.id !== first.featuredDaily.id) {
+          await tx.learning.topics.update(row.id, { active: false, updatedById: accounts.admin, updatedAt: now });
+        }
+      }
+    });
+    expect(await page()).toMatchObject({ featuredDaily: { id: first.featuredDaily.id }, topics: [], hasMore: { topics: false } });
   });
 
   it("bounds pages at the server, with stable ordering and an empty end page", async () => {
@@ -154,6 +172,7 @@ describe("student catalog and grading", () => {
       });
     });
     for (const [handler, url, account, defaultLimit] of [[read, path, "member", 50], [adminRead, adminPath, "admin", 20]] as const) {
+      const topicCount = handler === read ? 56 : 58;
       const onlyTopicsContinue = { topics: true, phrases: false, quizzes: false };
       expect(await (await handler(request(url, account))).json()).toMatchObject({ limit: defaultLimit, hasMore: onlyTopicsContinue });
       const first = await (await handler(request(url + "?limit=1000", account))).json();
@@ -162,9 +181,9 @@ describe("student catalog and grading", () => {
       expect(first.phrases).toHaveLength(3);
       expect(last.phrases).toEqual([]);
       expect(first.topics).toHaveLength(50);
-      expect(last.topics).toHaveLength(8);
-      expect(new Set([...first.topics, ...last.topics].map(({ id }) => id)).size).toBe(58);
-      expect(await (await handler(request(url + "?offset=58", account))).json()).toMatchObject({
+      expect(last.topics).toHaveLength(topicCount - 50);
+      expect(new Set([...first.topics, ...last.topics].map(({ id }) => id)).size).toBe(topicCount);
+      expect(await (await handler(request(url + "?offset=" + topicCount, account))).json()).toMatchObject({
         topics: [], phrases: [], quizzes: [], hasMore: { topics: false, phrases: false, quizzes: false },
       });
       for (const query of ["?limit=0", "?limit=1.5", "?offset=-1", "?offset=2147483648"]) {

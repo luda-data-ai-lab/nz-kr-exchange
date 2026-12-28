@@ -53,11 +53,13 @@ export function LearningHub() {
       {!catalog && !busy && <button className={learningButton} onClick={() => load(0)}>{t.retry}</button>}
       {catalog && !busy && <section className="space-y-4">
         <h2 className="text-xl font-bold">{t[kind]}</h2>
-        {catalog[kind].length === 0 && <p role="status">{t.empty}</p>}
+        {catalog[kind].length === 0 &&
+          !(kind === "topics" && catalog.offset === 0 && (catalog.featuredDaily || catalog.featuredWeekly)) &&
+          <p role="status">{t.empty}</p>}
         {kind === "topics" && topicCadences.map((cadence) => {
           const cards = catalog.topics.filter((card) => card.cadence === cadence);
           const featured = catalog.offset === 0 && (cadence === "DAILY" ? catalog.featuredDaily : catalog.featuredWeekly);
-          const ordered = featured ? [featured, ...cards.filter(({ id }) => id !== featured.id)] : cards;
+          const ordered = featured ? [featured, ...cards] : cards;
           return ordered.length > 0 && <section key={cadence} className="space-y-3">
             <h3 className="font-semibold text-teal-950">{t.cadences[cadence]}</h3>
             <div className="grid gap-3 md:grid-cols-2">
