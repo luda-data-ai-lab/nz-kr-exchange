@@ -30,13 +30,18 @@ const normalize = (value: string) => value.normalize("NFKC").replace(/\p{Default
 const obfuscated = (value: string) => [...value].join("[\\s._/·•-]*");
 
 const scheme = new RegExp(`(?:${obfuscated("http")}(?:[\\s._/·•-]*s)?\\s*:\\s*/\\s*/|${obfuscated("www")}\\s*\\.)`, "u");
-const tlds = "com net org kr nz io gg tv xyz ly gl app dev edu gov info biz online site uk au ca jp".split(" ");
+const tlds = "com net org kr nz io gg tv xyz ly gl app dev edu gov info biz online site uk au ca jp me to us".split(" ");
 const label = String.raw`[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`;
-const domain = String.raw`${label}(?:\s*\.\s*${label}){0,7}(?:\s*\.\s*(?:${tlds.join("|")})|(?:\s+\.\s*|\.)(?:me|to|us))(?![a-z0-9_-])`;
+const domainDot = String.raw`(?:\s+\.\s*|\.(?!\s))`;
+const domain = String.raw`${label}(?:${domainDot}${label}){0,7}${domainDot}(?:${tlds.join("|")})(?![a-z0-9_-])`;
 const bareDomain = new RegExp(`(?<![a-z0-9_-])${domain}`, "u");
 const email = new RegExp(String.raw`[\p{L}\p{N}._%+-]\s*@\s*[\p{L}\p{N}-]{1,63}(?:\s*\.\s*[\p{L}\p{N}-]{1,63}){0,7}\s*\.\s*\p{L}{2,24}(?![\p{L}\p{N}_-])`, "u");
 const handle = /(?<![\p{L}\p{N}._%+-])@[\p{L}\p{N}_][\p{L}\p{N}_.-]{1,31}/u;
-const phoneCandidate = /\d(?:[ \t().\-·•/]*\d)*/gu;
+const phoneCandidate = /(?:\+[ \t]*)?\d(?:[ \t()._\-·•/]*\d)*/gu;
+const year = String.raw`(?:19|20)\d{2}`;
+const month = "(?:0[1-9]|1[0-2])";
+const monthDay = String.raw`(?:0[1-9]|[12]\d|3[01])`;
+const calendarDate = new RegExp(String.raw`^(?:${year}([./-])${month}\1${monthDay}|${monthDay}([./-])${month}\2${year})$`, "u");
 const messengerEnglish = "kakaotalk kakao instagram insta discord snapchat telegram tiktok facebook twitter whatsapp wechat openchat lineid".split(" ");
 const messenger = new RegExp(`(?<![a-z0-9])(?:${messengerEnglish.map(obfuscated).join("|")})(?![a-z0-9])`, "u");
 const messengerKorean = ["카카오톡", "카톡", "인스타", "디스코드", "스냅챗", "텔레그램", "틱톡", "페이스북", "트위터", "위챗", "오픈채팅", "라인아이디"];
@@ -57,7 +62,7 @@ export function checkSafety(text: string, blockedKeywords: readonly string[] = [
   if (bareDomain.test(normalized)) match("url", "domain");
   if (Array.from(normalized.matchAll(phoneCandidate)).some(([value]) => {
     const digits = value.replace(/\D/gu, "").length;
-    return digits >= 7 && digits <= 15;
+    return digits >= 7 && digits <= 15 && !calendarDate.test(value);
   })) match("phone", "phone_number");
   if (email.test(normalized)) match("email", "email_address");
   if (handle.test(normalized)) match("messenger_id", "social_handle");
@@ -65,8 +70,10 @@ export function checkSafety(text: string, blockedKeywords: readonly string[] = [
     match("messenger_id", "messenger_keyword");
   }
   if (blockedKeywords.some((keyword) => {
-    const value = collapse(normalize(keyword));
-    return value !== "" && compact.includes(value);
+    const value = normalize(keyword).trim();
+    if (!value) return false;
+    const collapsed = collapse(value);
+    return collapsed ? compact.includes(collapsed) : normalized.includes(value);
   })) match("blocked_keyword", "configured_keyword");
   return { allowed: categories.length === 0, categories, matchedRules };
 }
