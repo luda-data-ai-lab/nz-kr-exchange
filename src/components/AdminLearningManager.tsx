@@ -2,12 +2,12 @@
 
 import { useState, type FormEvent } from "react";
 import { learningFields, maxChoiceLength, phraseCategories, topicCadences,
-  type AdminLearningCatalog, type LearningEditorEntry, type LearningKind } from "../lib/learning";
+  type AdminLearningCatalog, type LearningKind } from "../lib/learning";
+import { editorAfterToggle, type EditorEntry, type LearningEditorState } from "../lib/learning-editor";
 import { authMessage, authRequest } from "./auth-client";
 import { LearningPagination, LearningSections, learningButton, learningCard, useLearningCatalog } from "./LearningControls";
 import { useLocale } from "./LocaleProvider";
 
-type EditorEntry = { [K in LearningKind]: LearningEditorEntry<K> }[LearningKind];
 const input = "min-w-0 w-full rounded-lg border border-slate-400 bg-white px-3 py-2";
 
 function entryTitle(entry: EditorEntry, locale: "ko" | "en") {
@@ -16,8 +16,9 @@ function entryTitle(entry: EditorEntry, locale: "ko" | "en") {
   return locale === "ko" ? entry.promptKo : entry.promptEn;
 }
 
-function LearningEditor({ kind, entry, onSave, busy }: {
-  kind: LearningKind; entry?: EditorEntry; onSave: (fields: Record<string, unknown>) => void; busy: boolean;
+function LearningEditor({ kind, entry, active, onActiveChange, onSave, busy }: {
+  kind: LearningKind; entry?: EditorEntry; active: boolean; onActiveChange: (active: boolean) => void;
+  onSave: (fields: Record<string, unknown>) => void; busy: boolean;
 }) {
   const { messages: { learning: t } } = useLocale();
   const quiz = entry && "choices" in entry ? entry : undefined;
@@ -90,7 +91,7 @@ function LearningEditor({ kind, entry, onSave, busy }: {
           <input className={input} name="sortOrder" type="number" min={0} max={10_000} defaultValue={entry?.sortOrder ?? 0} required />
         </label>
         <label className="flex items-center gap-2">
-          <input type="checkbox" name="active" defaultChecked={entry?.active ?? true} />{t.active}
+          <input type="checkbox" name="active" checked={active} onChange={(event) => onActiveChange(event.target.checked)} />{t.active}
         </label>
         <button className={`${learningButton} justify-self-start`} type="submit">{t.save}</button>
       </fieldset>
@@ -102,18 +103,18 @@ export function AdminLearningManager() {
   const { locale, messages: { auth: a, learning: t } } = useLocale();
   const { catalog, error, busy, load } = useLearningCatalog<AdminLearningCatalog>("/api/admin/learning");
   const [kind, setKind] = useState<LearningKind>("topics");
-  const [editor, setEditor] = useState<{ entry?: EditorEntry } | null>(null);
+  const [editor, setEditor] = useState<LearningEditorState | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
 
-  async function save(fields: Record<string, unknown>) {
+  async function save(fields: Record<string, unknown>, onSaved: () => void) {
     setSaving(true);
     setSaved(false);
     setSaveError(null);
     try {
       await authRequest(`/api/admin/learning/${kind}`, fields);
-      setEditor(null);
+      onSaved();
       setSaved(true);
       await load(catalog?.offset ?? 0);
     } catch (cause) {
@@ -145,11 +146,12 @@ export function AdminLearningManager() {
       {catalog && <section aria-busy={busy || saving} className="space-y-4">
         <h2 className="text-xl font-bold">{t[kind]}</h2>
         <button type="button" className={learningButton} disabled={saving || busy}
-          onClick={() => setEditor(editor ? null : {})}>{editor ? t.closeEditor : t.create}</button>
+          onClick={() => setEditor(editor ? null : { active: true })}>{editor ? t.closeEditor : t.create}</button>
         {saved && <p role="status" className="text-teal-950">{t.saved}</p>}
         {saveError != null && <p role="alert" className="text-red-800">{authMessage(saveError, a.errors)}</p>}
         {editor && <LearningEditor key={`${kind}:${editor.entry?.id ?? ""}`} kind={kind} entry={editor.entry}
-          onSave={save} busy={saving || busy} />}
+          active={editor.active} onActiveChange={(active) => setEditor({ ...editor, active })}
+          onSave={(fields) => save(fields, () => setEditor(null))} busy={saving || busy} />}
         {!busy && catalog[kind].length === 0 && <p role="status">{t.empty}</p>}
         {!busy && <ul className="space-y-3">
           {catalog[kind].map((entry) => (
@@ -158,9 +160,12 @@ export function AdminLearningManager() {
               <p className="text-sm">{entry.active ? t.active : t.inactive}</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={learningButton} disabled={saving || busy}
-                  onClick={() => setEditor({ entry })}>{t.edit}</button>
+                  onClick={() => setEditor({ entry, active: entry.active })}>{t.edit}</button>
                 <button type="button" className={learningButton} disabled={saving || busy}
-                  onClick={() => save({ id: entry.id, active: !entry.active })}>{entry.active ? t.deactivate : t.activate}</button>
+                  onClick={() => save({ id: entry.id, active: !entry.active },
+                    () => setEditor((draft) => editorAfterToggle(draft, entry.id, !entry.active)))}>
+                  {entry.active ? t.deactivate : t.activate}
+                </button>
               </div>
             </li>
           ))}
