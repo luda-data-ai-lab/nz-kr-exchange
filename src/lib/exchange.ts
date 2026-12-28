@@ -1,5 +1,6 @@
 import type { DiaryEntry, DiaryNote, Group, Message, MessageThread, User } from "@prisma/client";
 import { languages } from "./profile";
+import { voiceMetadata, type VoiceMetadata } from "./voice";
 
 export const noteKinds = ["ENCOURAGEMENT", "CORRECTION"] as const;
 export const exchangeLengths = { title: 120, body: 2_000, note: 1_000, excerpt: 500 } as const;
@@ -10,6 +11,7 @@ export const exchangeBodyBytes = 16_384;
 export type ExchangeGroup = Pick<Group, "id" | "name">;
 export type ExchangeAuthor = Pick<User, "nickname" | "avatarPreset">;
 export type ExchangeRow<T> = T & { author: ExchangeAuthor };
+export type ExchangeMessageRow = ExchangeRow<Message> & { voiceClip?: VoiceMetadata | null };
 export type ExchangePaging = { offset: number; limit: number };
 export type ExchangePage<T> = ExchangePaging & { items: T[]; hasMore: boolean };
 export type ExchangeThread = ReturnType<typeof threadDto>;
@@ -18,6 +20,7 @@ export type ExchangeEntry = ReturnType<typeof entryDto> & { notes: ExchangePage<
 export type ExchangeNote = ReturnType<typeof noteDto>;
 export type MessagesView = {
   viewer?: string;
+  enableVoiceClips: boolean;
   groups: ExchangePage<ExchangeGroup>; groupId: string | null; threads: ExchangePage<ExchangeThread>;
   conversation: { thread: ExchangeThread; messages: ExchangePage<ExchangeMessage> } | null;
 };
@@ -95,8 +98,9 @@ export function threadDto({ id, title, createdAt, updatedAt, author }: ExchangeR
   return { id, title, createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString(), author: authorDto(author) };
 }
 
-export function messageDto({ id, body, createdAt, author }: ExchangeRow<Message>) {
-  return { id, body, createdAt: createdAt.toISOString(), author: authorDto(author) };
+export function messageDto({ id, body, createdAt, author, voiceClip }: ExchangeMessageRow) {
+  return { id, body, createdAt: createdAt.toISOString(), author: authorDto(author),
+    ...(voiceClip && { voiceClip: voiceMetadata(voiceClip) }) };
 }
 
 export function entryDto({ id, title, body, language, createdAt, author }: ExchangeRow<DiaryEntry>) {

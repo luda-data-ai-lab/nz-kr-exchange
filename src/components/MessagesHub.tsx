@@ -6,12 +6,13 @@ import { ExchangeByline, ExchangeField, ExchangeForm, ExchangeLayout, ExchangePa
   exchangeButton, exchangeCard, useExchange } from "./ExchangeControls";
 import { useLocale } from "./LocaleProvider";
 import { BlockedMembers, SafetyActions } from "./SafetyActions";
+import { VoiceReply } from "./VoiceReply";
 
 const endpoint = "/api/messages";
 const emptyDraft = { title: "", body: "" };
 
 export function MessagesHub() {
-  const { messages: { exchange: t } } = useLocale();
+  const { messages: { exchange: t, voice: v } } = useLocale();
   const state = useExchange<MessagesView>(endpoint, "threadId");
   const view = state.view;
   const groupId = view?.groupId;
@@ -61,14 +62,22 @@ export function MessagesHub() {
       <button type="button" className={exchangeButton} onClick={() => state.detail()}>{t.closeThread}</button>
       {conversation.messages.items.map((message) => <article className={exchangeCard} key={message.id}>
         <ExchangeByline author={message.author} timestamp={message.createdAt} />
-        <p className="whitespace-pre-wrap">{message.body}</p>
+        {message.body && <p className="whitespace-pre-wrap">{message.body}</p>}
+        {message.voiceClip && <div className="space-y-1">
+          <span className="rounded-full bg-teal-50 px-2 py-1 text-xs font-semibold">
+            {v.clip} · {message.voiceClip.durationSec}{v.seconds}
+          </span>
+          <audio aria-label={v.clip} className="w-full max-w-sm" controls controlsList="nodownload" preload="none"
+            src={`/api/voice/${encodeURIComponent(message.voiceClip.id)}`} />
+        </div>}
         {actions("MESSAGE", message.id, message.author.nickname)}
       </article>)}
       <ExchangePagination page={conversation.messages} change={(offset) => state.detail(conversation.thread.id, offset)}
         label={t.messages} />
-      <ExchangeForm endpoint={endpoint} fields={{ threadId: conversation.thread.id }} submit={t.reply} saved={posted}>
+      {view?.enableVoiceClips ? <VoiceReply key={conversation.thread.id} threadId={conversation.thread.id} saved={posted} />
+        : <ExchangeForm endpoint={endpoint} fields={{ threadId: conversation.thread.id }} submit={t.reply} saved={posted}>
         <ExchangeField name="body" label={t.replyField} maxLength={exchangeLengths.body} multiline />
-      </ExchangeForm>
+      </ExchangeForm>}
     </section>}
   </ExchangeLayout>;
 }

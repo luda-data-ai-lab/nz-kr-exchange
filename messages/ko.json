@@ -16,6 +16,21 @@
   "safetyNoDirectory": "공개 회원 목록은 제공하지 않습니다.",
   "startTitle": "사용자 매뉴얼 읽기",
   "availability": "초대 코드가 있으면 가입을 신청하세요. 관리자 승인 후 로그인할 수 있습니다.",
+  "voice": {
+    "clip": "음성 클립",
+    "seconds": "초",
+    "help": "발음 연습용입니다. 이름·학교·연락처 등 개인정보를 말하지 마세요. 최대 30초, 1MB입니다.",
+    "file": "오디오 파일 선택 (WebM, Ogg, WAV 또는 M4A/MP4)",
+    "record": "녹음 시작",
+    "waiting": "마이크 권한 대기 중…",
+    "stop": "녹음 중지",
+    "remove": "오디오 지우기",
+    "preview": "음성 클립 미리 듣기",
+    "caption": "설명 (선택)",
+    "send": "음성 답장 보내기",
+    "captureError": "녹음할 수 없습니다. 마이크 권한을 확인하거나 오디오 파일을 선택하세요.",
+    "invalidFile": "지원하는 형식의 1MB 이하 오디오를 선택하세요."
+  },
   "exchange": {
     "messages": "메시지",
     "diary": "교환일기",
@@ -164,7 +179,7 @@
     "loginRateLimit": "IP와 닉네임별 로그인 제한(15분당 3–60회)",
     "signupRateLimit": "닉네임별 가입 제한(15분당 1–30회)",
     "signupsPaused": "신규 가입 일시중단",
-    "enableVoiceClips": "음성 클립 제공 시 활성화(아직 미구현)",
+    "enableVoiceClips": "새 음성 답장 허용",
     "enableFileUploads": "파일 업로드(v1에서 비활성화)",
     "saveSettings": "설정 저장"
   },
@@ -404,6 +419,7 @@
       "ACCOUNT_REJECTED": "가입 신청이 승인되지 않았습니다.",
       "ACCOUNT_SUSPENDED": "정지된 계정입니다.",
       "INVALID_INPUT": "입력 내용을 확인하세요.",
+      "VOICE_UNAVAILABLE": "지금은 음성 파일을 보낼 수 없습니다.",
       "INVALID_NICKNAME": "형식에 맞는 닉네임을 입력하세요.",
       "SAFETY_BLOCKED": "링크, 연락처, SNS 아이디 또는 금칙어를 빼고 다시 시도하세요.",
       "SAFETY_FLAG_NOT_OPEN": "이미 처리되었거나 없는 플래그입니다.",

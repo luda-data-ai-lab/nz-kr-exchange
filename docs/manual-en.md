@@ -1,4 +1,4 @@
-# NZ-KR Exchange user manual (Slice 8)
+# NZ-KR Exchange user manual (Slice 9)
 
 NZ-KR Exchange is a private language exchange community for students in New Zealand and Korea.
 The home page introduces asynchronous language practice between New Zealand (Pacific/Auckland) and Korea (Asia/Seoul). Apply with an invitation and log in after approval to exchange messages and diary entries in your assigned groups.
@@ -33,7 +33,7 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 - For recovery, select **Issue temporary password** and hand it to the member privately. It is shown only once, revokes existing sessions and allows one login. Hide it once delivered.
 - Open **Invites** (/admin/invites) to issue an invite for a group. Set a label, a maximum number of uses and the days until expiry. Copy the code before leaving; it is shown only once. Share it privately. **Revoke invite** stops new applications using that code; it does not remove existing members.
 - Open **Settings** (/admin/settings) to set the Korean and English service names, announcements and safety notices. Leave the help URL blank to hide the help link. **Pause new signups** stops new applications while leaving existing accounts and pending applications available. Turn it off and save to resume.
-- Login and signup rate limits are adjustable. Blocked keywords are used in future signup nickname and safety checks, and when saving or activating learning content. They don't automatically hide existing active content. Do not enter personal information. Voice clips are not available yet and file uploads remain off.
+- Login and signup rate limits are adjustable. Blocked keywords are used in future signup nickname and safety checks, and when saving or activating learning content. They don't automatically hide existing active content. Do not enter personal information. **Allow new voice replies** is off by default; turn it on and save to let members post voice replies. Turning it off does not hide existing clips or report evidence. General file and image uploads remain off.
 - Open **Safety** (/admin/safety) to filter flags by status and see categories, context, attempted text length, date and attempt count, never the blocked text. The third and later blocks for a signed-in account within 24 hours are marked **Escalated**; anonymous signups are not grouped together. Select **Mark reviewed** or **Dismiss** and optionally choose a preset reason. Both actions are audited and neither changes the account's status.
 - The queue starts on **Open** with escalated flags first. Use **Escalated** for only those open flags, or **Previous** and **Next** to move between pages. The app assigns the source label, including when a learning item is blocked; users cannot set it.
 - Use **Safety filter tester** with fictional text to check the current rules without adding a flag.
@@ -72,6 +72,13 @@ The server checks titles, messages, diary entries and all note fields for links,
 - **Unblock**: open **Members you blocked** at the bottom of Messages or Diary and select **Unblock**. Content stays hidden if the other member also blocked you.
 - Per account in 15 minutes you can send 10 reports and make 20 block or unblock changes.
 
+## Voice replies
+
+- If an administrator enables voice replies, open a conversation and choose **Start recording**. Allow microphone access and select **Stop recording** when done. If recording is unavailable, choose an audio file (WebM, Ogg, WAV, or M4A/MP4). Clips can be at most 30 seconds and 1 MB (1,048,576 bytes), and each account can submit at most 10 voice requests in 15 minutes.
+- Listen to the preview before sending. Add an optional caption, which goes through the same safety filter as a text reply. Practice pronunciation only: audio is not transcribed or screened for spoken personal information. Don't say real names, school names, contact details or other private information, and avoid recording other people.
+- Only approved accounts in the conversation's group can play clips, subject to blocks and administrator verification. Report or block from the voice reply itself so that the clip is saved as evidence. Only an administrator who has completed two-step verification can play that copy in **Safety**, even if the original reply is removed.
+- The app restricts browser content sources and grants microphone access only to its own site, subject to your browser permission. In production the app also sends HSTS to enforce HTTPS on subsequent visits to the site over HTTPS. These safeguards do not make recordings impossible to copy.
+
 ## Run locally from Windows PowerShell
 
 Use Node.js 22.12 or later in the 22.x release line, and npm. This slice runs in mock mode without external service keys or PostgreSQL.
@@ -93,6 +100,8 @@ Skip the copy step if you already have a `.env`. Never commit or share real valu
 
 Open **Development-only demo accounts** on the login page for the sample accounts, password, invite code and authenticator setup key. Mock changes reset when the dev server restarts. Never reuse demo credentials outside local development.
 
+To try voice replies locally, install FFmpeg and ensure `Get-Command ffmpeg` finds it in PowerShell before starting the server. Leave the voice setting off if FFmpeg is unavailable.
+
 ## Planned features
 
-Future slices will add student-created quizzes shared within groups, a read-only guardian account role and voice clips.
+Student-created quizzes shared within groups and a read-only guardian role are planned, not available in Slice 9.

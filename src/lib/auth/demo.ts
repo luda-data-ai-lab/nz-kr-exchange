@@ -64,6 +64,7 @@ export async function demoData() {
     ].map(withMetadata),
   };
   const exchange: ExchangeData = {
+    voiceClips: [],
     threads: [{ id: "demo-thread", groupId: group.id, authorId: "demo-1", title: "주말에 무엇을 했나요?",
       createdAt: now, updatedAt: now }],
     messages: [{ id: "demo-message", threadId: "demo-thread", authorId: "demo-1",

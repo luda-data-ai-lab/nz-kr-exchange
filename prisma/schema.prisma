@@ -89,8 +89,22 @@ model Message {
   author    User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
   body      String
   createdAt DateTime      @default(now())
+  voiceClip VoiceClip?
 
   @@index([threadId, createdAt, id])
+}
+
+model VoiceClip {
+  id          String   @id @default(cuid())
+  messageId   String   @unique
+  message     Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  groupId     String
+  authorId    String
+  mimeType    String
+  durationSec Int
+  byteSize    Int
+  audioData   Bytes
+  createdAt   DateTime @default(now())
 }
 
 model DiaryEntry {
@@ -315,6 +329,8 @@ model SafetyReport {
   groupId        String
   reason         String?
   evidence       Json
+  evidenceAudio  Bytes?
+  evidenceAudioMime String?
   status         SafetyFlagStatus @default(OPEN)
   reviewedById   String?
   reviewedAt     DateTime?

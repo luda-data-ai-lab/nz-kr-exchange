@@ -15,7 +15,7 @@ const first = { id: "reading", title: "Reading together", createdAt, updatedAt: 
 const second = { ...first, id: "music", title: "Listening to music" };
 const draft = { title: "My new topic", body: "This is not a reply." };
 const page = <T,>(items: T[]) => ({ items, offset: 0, limit: 20, hasMore: false });
-const initial: MessagesView = { groupId: group.id, groups: page([group, otherGroup]),
+const initial: MessagesView = { enableVoiceClips: false, groupId: group.id, groups: page([group, otherGroup]),
   threads: page([first, second]), conversation: null };
 const detail = (thread: typeof first) => ({
   ...initial, conversation: { thread, messages: page([{ id: "reply", body: `Reply to ${thread.title}`, createdAt, author }]) },

@@ -12,7 +12,7 @@ import { useLocale } from "./LocaleProvider";
 const secondary = "rounded-xl border border-teal-800 px-4 py-2 font-semibold text-teal-900 disabled:opacity-60";
 
 export function AdminReportQueue({ initial }: { initial: ReportPage }) {
-  const { messages: { reports: t, safety: s, auth: a } } = useLocale();
+  const { messages: { reports: t, safety: s, auth: a, voice: v } } = useLocale();
   const [queue, setQueue] = useState(initial);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -126,6 +126,12 @@ export function AdminReportQueue({ initial }: { initial: ReportPage }) {
                 {" · "}<time dateTime={report.createdAt}>{formatUtcMinute(report.createdAt)}</time>
               </p>
               {evidence(report.evidence)}
+              {report.evidence.content.voiceClip && <div className="space-y-1">
+                <p className="text-sm font-semibold">{v.clip} · {report.evidence.content.voiceClip.durationSec}{v.seconds}
+                  {" · "}{Math.ceil(report.evidence.content.voiceClip.byteSize / 1024)} KiB</p>
+                <audio aria-label={v.clip} className="w-full max-w-sm" controls controlsList="nodownload" preload="none"
+                  src={`/api/admin/safety/reports/${encodeURIComponent(report.id)}/voice`} />
+              </div>}
               {report.reviewedAt && <p className="text-sm">
                 {s.reviewedAt}: <time dateTime={report.reviewedAt}>{formatUtcMinute(report.reviewedAt)}</time>
                 {report.reviewNote && <> · {s.reasons[report.reviewNote]}</>}

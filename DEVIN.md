@@ -1,11 +1,11 @@
 # 뉴질랜드-한국 학생 언어교환 플랫폼 개발·운영 가이드 (`DEVIN.md`)
 
-> 상태: Slice 8 구현 (신고·차단 및 관리자 모니터링 큐)<br>
+> 상태: Slice 9 구현 (가벼운 음성 답장과 앱 보안 헤더); 운영 배포 전<br>
 > 저장소: `luda-data-ai-lab/NZ-kr-exchange`<br>
 > James 로컬 경로: `D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange`<br>
 > 운영 서버 경로: `/home/ubuntu/NZ-kr-exchange` (Ubuntu EC2, `pm2` + `nginx` + `certbot`, `ludaresearch.org` 서브도메인)
 
-Slice 3에서 신규 가입 일시중단과 로그인·가입 레이트 리밋이 적용됩니다. 음성 클립 설정은 저장하지만 음성 기능은 후속 슬라이스에 포함됩니다.
+Slice 3에서 신규 가입 일시중단과 로그인·가입 레이트 리밋이 적용됩니다.
 
 Slice 4에서 승인된 계정 본인의 프로필(`/profile`, `GET`/`POST /api/profile`: 프리셋 아바타, 모국어·학습 언어, 언어 수준, NZ/KR 타임존, 관심사 프리셋)과 DST를 반영한 양국 현재 시각 표시를 제공합니다. `Profile` 테이블 항목은 본인만 조회할 수 있으며, MFA를 완료한 관리자는 회원 관리 화면에서 닉네임과 프리셋 아바타를 볼 수 있습니다. 닉네임 변경과 다른 회원의 프로필 열람은 제공하지 않습니다. `20261227030000_slice_4_profile` 마이그레이션이 필요합니다(`npx prisma migrate deploy`).
 
@@ -19,11 +19,17 @@ Slice 6의 `/learn`은 일일·주간 대화 주제, 한·영 표현 및 서버 
 
 Slice 7의 `/messages`와 `/diary`에서는 승인 계정이 자신이 속한 비공개 그룹에서 스레드·답장, 한·영 일기, 응원·표현 교정 메모를 작성하고 오클랜드·서울 시각을 함께 볼 수 있습니다. 1:1 교류도 두 학생만 속한 그룹으로 구성합니다. 관리자는 MFA를 완료하더라도 그룹 소속 없이 읽거나 쓸 수 없으며, 별도 자동 필터 큐의 조회 범위는 이전과 같습니다. 작성자 정보는 닉네임과 프리셋 아바타만 제공합니다.
 
-실데이터 모드에서는 `20261228020000_slice_7_exchange` 마이그레이션을 적용합니다. DB는 외래 키와 일기 언어·메모 종류 CHECK를 적용합니다. 같은 그룹 인가(관리자 포함), 입력·콘텐츠 검사, 동일 출처, 페이지 크기·레이트 리밋은 애플리케이션 규칙입니다. 차단 시 원문 없는 플래그를, 성공 시 원문 없는 감사 기록을 남깁니다. 학생 작성 공유 퀴즈와 음성은 아직 제공하지 않습니다.
+실데이터 모드에서는 `20261228020000_slice_7_exchange` 마이그레이션을 적용합니다. DB는 외래 키와 일기 언어·메모 종류 CHECK를 적용합니다. 같은 그룹 인가(관리자 포함), 입력·콘텐츠 검사, 동일 출처, 페이지 크기·레이트 리밋은 애플리케이션 규칙입니다. 차단 시 원문 없는 플래그를, 성공 시 원문 없는 감사 기록을 남깁니다. 학생 작성 공유 퀴즈는 아직 제공하지 않습니다.
 
 Slice 8은 `/messages`와 `/diary`의 다른 회원 글에 신고·차단 버튼을 추가하고, 차단한 양쪽의 스레드·답장·일기·메모 노출과 답글 작성을 서버에서 막습니다. 신고와 차단 알림은 당시 글의 사본과 함께 `/admin/safety`에 모이며 MFA를 완료한 관리자가 처리하고 회원을 정지할 수 있습니다. 회원 신고·차단은 해당 회원의 글에서 시작합니다(다른 회원의 프로필 화면은 없음). 보호자 모니터링은 v1의 단일 `ADMIN` 계정이 담당하며 별도 `GUARDIAN` 역할, 영구 정지·정지 해제는 구현하지 않았습니다.
 
 실데이터 모드에서는 `20261228030000_slice_8_reports_blocks` 마이그레이션을 적용합니다. DB는 차단 쌍의 유일성·자기 차단 금지, 신고 종류·대상·사유·처리 사유 CHECK를 적용하고, 트리거로 신고 증거의 수정·삭제·비우기를 거부합니다(미처리 신고의 처리 상태 변경만 허용). 테이블 소유자와 슈퍼유저는 트리거를 해제할 수 있습니다.
+
+Slice 9의 `AppSettings.enableVoiceClips`는 새 음성 답장의 전송만 제어하며 기본값은 꺼짐입니다. 동일 출처의 소속 그룹 승인 계정만 음성을 전송·재생할 수 있으며 양방향 차단, 비밀번호 변경, 관리자 MFA 및 레이트 리밋을 적용합니다. 서버는 업로드를 1,048,576바이트로 제한하고, 허용 MIME과 파일 시그니처를 확인한 뒤 FFmpeg로 디코딩해 30초 이내의 모노 WAV로 저장합니다. 원본 파일명·메타데이터는 저장하지 않으며, 선택한 설명은 `message` 필터를 거치지만 음성 자체를 전사하거나 검사하지는 않습니다. 신고하거나 차단하는 데 사용한 음성 답장의 사본은 관리자 MFA 전용 증거 경로에서만 제공됩니다.
+
+실데이터 모드에서는 `20261228040000_slice_9_voice_clips`를 적용합니다. `VoiceClip`의 DB CHECK는 `durationSec BETWEEN 1 AND 30`, `byteSize BETWEEN 1 AND 1048576` 및 실제 저장 바이트 길이와의 일치, `mimeType IN ('audio/webm','audio/ogg','audio/wav','audio/mp4')`입니다. 메시지당 최대 한 클립이며 메시지 삭제 시 원본 클립이 삭제됩니다. DB가 오디오 길이를 디코딩하거나 그룹·작성자 일치 및 조회 권한을 검증하지는 않습니다. 기존 신고 트리거는 새 오디오 증거의 수정·삭제도 막습니다.
+
+앱은 CSP(Next.js App Router 하이드레이션을 위해 스크립트·스타일에 `'unsafe-inline'` 허용), Permissions-Policy, 운영 모드에서만 HSTS를 적용합니다. EC2·Nginx·TLS 배포 검증은 Slice 10에서 수행합니다.
 
 ---
 
@@ -53,6 +59,8 @@ Slice 8은 `/messages`와 `/diary`의 다른 회원 글에 신고·차단 버튼
 James의 로컬 환경 기준입니다. 모든 명령은 PowerShell 문법(`;` 구분자, `$env:...`)을 사용합니다.
 
 Node.js 22.12 이상(22.x)을 사용합니다. PostgreSQL과 외부 서비스 키 없이 Mock 모드로 실행할 수 있습니다. 기존 `.env`가 있다면 파일 복사 단계는 건너뜁니다.
+
+음성 기능을 켜기 전에 운영·개발 서버에 보안 업데이트가 적용된 FFmpeg를 설치하고 앱 프로세스의 PATH에 추가합니다. Windows PowerShell에서는 `Get-Command ffmpeg; ffmpeg -version`으로 확인합니다. 기본값인 음성 비활성화 상태에서는 FFmpeg가 필요하지 않습니다.
 
 ```powershell
 cd D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange; Copy-Item .env.example .env
@@ -85,6 +93,8 @@ npm run dev
 cd D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange; $env:MOCK_MODE="true"; npm run lint; npm run typecheck; npm test
 npm audit; npm audit --omit=dev; npx prisma validate; npm run build
 ```
+
+운영 Fail-Fast 확인: 빌드 후 `$env:NODE_ENV="production"; $env:MOCK_MODE="true"; npm run start`를 실행하면 `MOCK_MODE must not be enabled in production.` 오류로 시작을 거부해야 합니다. 이후 `Remove-Item Env:NODE_ENV`로 복구하세요.
 
 PostgreSQL 17 동시성 검증에는 매번 새 로컬 테스트 DB를 사용합니다(테스트가 데모 회원을 정지시킵니다). 위의 로컬 마이그레이션·시드와 빌드를 실행한 후 테스트 DB URL, `MOCK_MODE="false"`, 실제 테스트용 `SESSION_SECRET`, `APP_URL="http://127.0.0.1:3003"`로 `npm run start -- --port 3003`을 실행합니다. 두 번째 PowerShell에서 같은 테스트 DB URL을 설정하고 다음을 실행합니다.
 

@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { validateDevelopmentSeed } from "../../../prisma/seed-guard";
-import { digest } from "./credentials";
+import { digest, randomCredential } from "./credentials";
 import { createAuthDatabase } from "./database";
 import { demoInvite, demoPassword, demoTotpSecret } from "./demo";
 import { totpCode } from "./totp";
+import { silentWave } from "./voice-fixtures";
 
 const origin = process.env.NZKR_LIVE_TEST_ORIGIN;
 const live = describe.skipIf(!origin);
@@ -272,5 +273,67 @@ live("PostgreSQL 17 authentication concurrency (disposable seeded DB)", () => {
     await update({ status: "DISMISSED" });
     await expect(update({ status: "OPEN" })).rejects.toThrow();
     await expect(db.userBlock.create({ data: { blockerId: "demo-2", blockedId: "demo-2" } })).rejects.toThrow();
+  }, 60_000);
+
+  it("enforces voice constraints and preserves report audio after source deletion", async () => {
+    const sender = token(await call("/api/auth/login", {
+      body: { nickname: "seoul_jina", password: demoPassword }, ip: "198.51.100.212",
+    }));
+    const reporter = token(await call("/api/auth/login", {
+      body: { nickname: "kiwi_liam", password: demoPassword }, ip: "198.51.100.213",
+    }));
+    const { thread } = await (await call("/api/messages", { cookie: sender,
+      body: { groupId: "demo-group", title: "Voice practice", body: "Practice reply" } })).json();
+    const pcm = silentWave(1);
+    const form = new FormData();
+    form.set("threadId", thread.id);
+    form.set("durationSec", "30");
+    form.set("audio", new Blob([pcm], { type: "audio/wav" }), "test.wav");
+    const send = () => fetch(new URL("/api/voice", origin), {
+      method: "POST", headers: { origin, cookie: sender, "x-real-ip": "198.51.100.212" }, body: form,
+    });
+    expect((await send()).status).toBe(403);
+    await db.appSettings.update({ where: { id: "default" }, data: { enableVoiceClips: true } });
+    const posted = await send();
+    expect(posted.status).toBe(201);
+    const { message } = await posted.json();
+    const { id } = message.voiceClip;
+    const path = `/api/voice/${id}`;
+    const streamed = await call(path, { cookie: reporter });
+    expect(streamed.status).toBe(200);
+    const bytes = new Uint8Array(await streamed.arrayBuffer());
+    expect(bytes.length).toBe(32_044);
+    const row = await db.voiceClip.findUniqueOrThrow({ where: { id } });
+    expect(row).toMatchObject({ messageId: message.id, durationSec: 1, byteSize: bytes.length, mimeType: "audio/wav" });
+    expect(row.audioData).toEqual(bytes);
+    for (const data of [{ mimeType: "text/html" }, { durationSec: 0 }, { durationSec: 31 },
+      { byteSize: 0 }, { byteSize: 1_048_577 }, { byteSize: 1 }]) {
+      await expect(db.voiceClip.update({ where: { id }, data })).rejects.toThrow();
+    }
+    await expect(db.voiceClip.create({ data: { ...row, id: randomUUID() } })).rejects.toThrow();
+
+    expect((await call("/api/reports", { cookie: reporter,
+      body: { scope: "CONTENT", targetType: "MESSAGE", targetId: message.id, reason: "OTHER" } })).status).toBe(201);
+    const report = await db.safetyReport.findFirstOrThrow({ where: { targetId: message.id } });
+    expect(report.evidenceAudio).toEqual(bytes);
+    expect(report.evidenceAudioMime).toBe("audio/wav");
+    for (const data of [{ evidenceAudio: null }, { evidenceAudioMime: "audio/ogg" }]) {
+      await expect(db.safetyReport.update({ where: { id: report.id }, data })).rejects.toThrow();
+    }
+
+    const adminToken = randomCredential();
+    const now = new Date();
+    await db.session.create({ data: { userId: "demo-0", tokenHash: digest(adminToken), tokenVersion: 0,
+      mfaVerified: true, expiresAt: new Date(now.getTime() + 60_000), lastActiveAt: now } });
+    const proofPath = `/api/admin/safety/reports/${report.id}/voice`;
+    await db.appSettings.update({ where: { id: "default" }, data: { enableVoiceClips: false } });
+    await db.message.delete({ where: { id: message.id } });
+    expect(await db.voiceClip.findUnique({ where: { id } })).toBeNull();
+    expect((await call(path, { cookie: reporter })).status).toBe(404);
+    expect((await call(proofPath, { cookie: reporter })).status).toBe(403);
+    const proof = await call(proofPath, { cookie: `nzkr_session=${adminToken}` });
+    expect(proof.status).toBe(200);
+    expect(new Uint8Array(await proof.arrayBuffer())).toEqual(bytes);
+    expect(await db.auditLog.count({ where: { action: "SAFETY_REPORT_VOICE_VIEWED", targetUserId: "demo-3" } })).toBe(1);
   }, 60_000);
 });

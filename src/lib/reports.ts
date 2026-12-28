@@ -1,6 +1,7 @@
 import type { SafetyReport, UserBlock } from "@prisma/client";
 import { exchangeId, type ExchangeAuthor, type ExchangePage } from "./exchange";
 import { safetyReviewReasons, type SafetyFlagFilter, type SafetyReviewReason } from "./safety-filter";
+import type { VoiceMetadata } from "./voice";
 
 export const reportTargets = ["THREAD", "MESSAGE", "ENTRY", "NOTE"] as const;
 export const reportScopes = ["CONTENT", "MEMBER"] as const;
@@ -19,6 +20,7 @@ export type ReportEvidence = {
     type: ReportTarget; id: string; createdAt: string;
     parentTitle?: string; title?: string; body?: string; language?: string; kind?: string;
     originalExcerpt?: string; suggestedText?: string;
+    voiceClip?: VoiceMetadata;
   };
 };
 
@@ -68,7 +70,7 @@ export function blockDto({ id, createdAt, blocked }: UserBlock & { blocked: Exch
     member: { nickname: blocked.nickname, avatarPreset: blocked.avatarPreset } };
 }
 
-export function reportDto(row: SafetyReport & { member: ReportEntry["member"] }): ReportEntry {
+export function reportDto(row: Omit<SafetyReport, "evidenceAudio" | "evidenceAudioMime"> & { member: ReportEntry["member"] }): ReportEntry {
   const { id, kind, targetType, groupId, reason, status, createdAt, reviewedAt, reviewNote, evidence, member } = row;
   return {
     id, kind: kind as ReportEntry["kind"], targetType: targetType as ReportEntry["targetType"], groupId,
