@@ -1,4 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 import { silentWave } from "./auth/voice-fixtures";
 import { normalizeVoiceAudio } from "./auth/voice-media";
@@ -56,4 +59,25 @@ it.skipIf(!ffmpeg)("decodes real audio, rejects malformed media, and enforces ac
   expect(audio!.audioData.byteLength).toBe(960_044);
   expect(await normalizeVoiceAudio(Buffer.from("524946460000000057415645", "hex"), "audio/wav")).toBeNull();
   expect(await normalizeVoiceAudio(silentWave(30.25), "audio/wav")).toBeNull();
+});
+
+it.skipIf(!ffmpeg)("trims AAC frame padding at 30 seconds and rejects longer M4A tracks", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "voice-aac-"));
+  try {
+    const path = join(directory, "voice.m4a");
+    for (const seconds of [30, 30.01, 31]) {
+      execFileSync("ffmpeg", ["-v", "error", "-y", "-i", "pipe:0", "-c:a", "aac", path], {
+        input: silentWave(seconds),
+      });
+      const audio = await normalizeVoiceAudio(readFileSync(path), "audio/mp4");
+      if (seconds === 30) {
+        expect(audio?.durationSec).toBe(30);
+        expect(audio?.audioData.byteLength).toBe(960_044);
+      } else {
+        expect(audio).toBeNull();
+      }
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
