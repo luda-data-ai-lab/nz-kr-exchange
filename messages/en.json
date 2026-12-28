@@ -53,6 +53,66 @@
     "original": "Original excerpt",
     "suggested": "Suggested wording"
   },
+  "reports": {
+    "report": "Report",
+    "block": "Block",
+    "scope": "What to report",
+    "scopes": {
+      "CONTENT": "This post",
+      "MEMBER": "This member"
+    },
+    "reason": "Reason",
+    "reasons": {
+      "BULLYING": "Bullying or unkind behaviour",
+      "INAPPROPRIATE": "Inappropriate content",
+      "PERSONAL_INFO": "Personal information",
+      "EXTERNAL_CONTACT": "Asking to talk outside the app",
+      "OTHER": "Something else"
+    },
+    "submit": "Send report",
+    "reported": "Report sent. An administrator will check it. Tell a trusted adult if you feel unsafe.",
+    "blockHelp": "You and this member will no longer see each other's threads, replies, diary entries or notes. An administrator is notified.",
+    "confirmBlock": "Block this member",
+    "blockedMembers": "Members you blocked",
+    "noBlocks": "You have not blocked anyone.",
+    "unblock": "Unblock",
+    "queue": "Reports and blocks",
+    "queueHelp": "Each record keeps a copy of the post as it was when it was reported or used to block. Viewing and handling are audited.",
+    "openCount": "Open reports and block alerts",
+    "statusFilter": "Filter reports by status",
+    "pagination": "Report queue pages",
+    "empty": "No reports match this filter.",
+    "kinds": {
+      "REPORT": "Report",
+      "BLOCK": "Block alert"
+    },
+    "targets": {
+      "THREAD": "Thread",
+      "MESSAGE": "Message",
+      "ENTRY": "Diary entry",
+      "NOTE": "Diary note",
+      "MEMBER": "Member"
+    },
+    "reportedMember": "Reported or blocked member",
+    "reporter": "Sent by",
+    "postedAt": "Posted at",
+    "fields": {
+      "parentTitle": "In",
+      "title": "Title",
+      "body": "Text",
+      "originalExcerpt": "Original excerpt",
+      "suggestedText": "Suggested wording"
+    },
+    "suspendHelp": "Suspending ends this member's sessions immediately and blocks login.",
+    "confirmSuspend": "Confirm suspension",
+    "cancel": "Cancel",
+    "suspended": "Account suspended.",
+    "auditSubmitted": "Report submitted",
+    "auditBlocked": "Member blocked",
+    "auditUnblocked": "Member unblocked",
+    "auditViewed": "Viewed reports",
+    "auditReviewed": "Report handled"
+  },
   "admin": {
     "safety": "Safety",
     "learning": "Learn",
@@ -326,6 +386,9 @@
       "SUSPENDED": "Suspended"
     },
     "errors": {
+      "OWN_CONTENT": "You cannot report or block yourself.",
+      "BLOCK_NOT_FOUND": "This block no longer exists.",
+      "REPORT_NOT_OPEN": "This report has already been handled.",
       "DUPLICATE_QUIZ_CHOICES": "Each quiz choice must be different.",
       "LEARNING_NOT_FOUND": "This learning item is no longer available.",
       "SIGNUPS_PAUSED": "New signups are temporarily paused.",

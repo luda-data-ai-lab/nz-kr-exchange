@@ -150,3 +150,56 @@ it("clears a draft only after successfully starting the new thread", async () =>
   expect(container.textContent).toContain("Reply to My new topic");
   expect(draftValues()).toEqual({ title: "", body: "" });
 });
+
+it("never requests a hidden conversation again after blocking its author", async () => {
+  const replier = { nickname: "seoul_jina", avatarPreset: "kiwi" };
+  const open = { ...detail(first), conversation: { thread: first,
+    messages: page([{ id: "other-reply", body: "Another reply", createdAt, author: replier }]) } };
+  let hidden = false;
+  const requests: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    requests.push(url);
+    if (url === "/api/blocks") return Response.json({ ok: true }, { status: 201 });
+    const id = new URL(url, "http://localhost").searchParams.get("threadId");
+    if (hidden && id) return Response.json({ error: "FORBIDDEN" }, { status: 403 });
+    return Response.json(id ? open : initial);
+  }));
+
+  async function block(nickname: string) {
+    await act(() => container.querySelector<HTMLButtonElement>(`button[aria-label="Block: ${nickname}"]`)!.click());
+    requests.length = 0;
+    await act(() => button("Block this member").click());
+  }
+
+  await render();
+  await act(() => button(first.title).click());
+  const { title } = fields();
+  await act(() => type(title, draft.title));
+  const reply = container.querySelectorAll("textarea")[1];
+  await act(() => type(reply, "Unsent reply"));
+  await block(replier.nickname);
+  expect(requests.some((url) => url.includes("threadId=reading"))).toBe(true);
+  expect(reply.isConnected).toBe(true);
+  expect(reply.value).toBe("Unsent reply");
+
+  await block(author.nickname);
+  expect(requests).toHaveLength(2);
+  expect(requests.some((url) => url.includes("threadId"))).toBe(false);
+  expect(title.isConnected).toBe(true);
+  expect(title.value).toBe(draft.title);
+  expect(container.textContent).not.toContain("Another reply");
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+
+  await act(() => button(first.title).click());
+  hidden = true;
+  await block(replier.nickname);
+  expect(container.textContent).not.toContain("Another reply");
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+});
+
+it("keeps blocked members reachable after the last group is removed", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () =>
+    Response.json({ ...initial, groupId: null, groups: page([]), threads: page([]) })));
+  await render();
+  expect(container.querySelector("summary")?.textContent).toBe("Members you blocked");
+});

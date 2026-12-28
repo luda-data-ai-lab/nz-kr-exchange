@@ -12,7 +12,7 @@ export const exchangeCard = "min-w-0 space-y-3 rounded-2xl border border-slate-2
 export const exchangeButton = "rounded-lg border border-teal-800 px-3 py-2 font-semibold text-teal-900 hover:bg-teal-50 disabled:opacity-50";
 const field = "mt-1 block w-full min-w-0 rounded-lg border border-slate-400 bg-white p-2";
 
-type Selection = { groupId?: string; groupOffset: number; offset: number; detailId?: string; detailOffset: number; paging?: boolean };
+type Selection = { groupId?: string; groupOffset: number; offset: number; detailId?: string; detailOffset: number; paging?: boolean | "refresh" };
 type GroupView = { groups: ExchangePage<ExchangeGroup>; groupId: string | null };
 
 export function useExchange<T extends GroupView>(endpoint: string, detailKey: string) {
@@ -29,6 +29,10 @@ export function useExchange<T extends GroupView>(endpoint: string, detailKey: st
       try {
         const response = await fetch(`${endpoint}?${params}`, { cache: "no-store", signal: controller.signal });
         const value = await response.json();
+        if (selection.paging === "refresh" && detailId && value.error === "FORBIDDEN") {
+          if (!controller.signal.aborted) setSelection({ ...selection, detailId: undefined, detailOffset: 0 });
+          return;
+        }
         if (!response.ok) throw new Error(value.error ?? "INTERNAL_ERROR");
         if (!controller.signal.aborted) setResult({ selection, view: value });
       } catch (error) {
@@ -40,13 +44,15 @@ export function useExchange<T extends GroupView>(endpoint: string, detailKey: st
   }, [selection, endpoint, detailKey]);
 
   const busy = result?.selection !== selection;
-  const keepView = selection.paging && result?.view?.groupId === selection.groupId &&
-    result?.selection.detailId === selection.detailId;
+  const keepView = selection.paging === "refresh" || (selection.paging &&
+    result?.view?.groupId === selection.groupId && result?.selection.detailId === selection.detailId);
   const view = !busy || keepView ? result?.view : undefined;
   const groupId = view?.groupId ?? selection.groupId;
   return {
     view, error: !busy ? result?.error : undefined, busy,
     retry: () => setSelection({ ...selection }),
+    refresh: (closeDetail?: boolean) => setSelection({ ...selection, groupId, paging: "refresh",
+      ...(closeDetail && { detailId: undefined, detailOffset: 0 }) }),
     selectGroup: (id: string) => setSelection({ groupId: id, groupOffset: selection.groupOffset, offset: 0, detailOffset: 0 }),
     groupPage: (groupOffset: number) => setSelection({ groupOffset, offset: 0, detailOffset: 0 }),
     page: (offset: number) => setSelection({ ...selection, groupId, offset, paging: true }),
@@ -58,8 +64,8 @@ export function useExchange<T extends GroupView>(endpoint: string, detailKey: st
   };
 }
 
-export function ExchangeLayout({ title, description, state, children }: {
-  title: string; description: string; state: ReturnType<typeof useExchange<GroupView>>; children: ReactNode;
+export function ExchangeLayout({ title, description, state, children, footer }: {
+  title: string; description: string; state: ReturnType<typeof useExchange<GroupView>>; children: ReactNode; footer?: ReactNode;
 }) {
   const { messages: { exchange: t, auth: a } } = useLocale();
   const { view, error, busy } = state;
@@ -82,6 +88,7 @@ export function ExchangeLayout({ title, description, state, children }: {
         <ExchangePagination page={view.groups} change={state.groupPage} label={t.group} />
       </div>
       {view.groupId ? children : <p role="status">{t.noGroup}</p>}
+      {footer}
     </fieldset>}
   </main>;
 }

@@ -17,10 +17,12 @@ export type ExchangeMessage = ReturnType<typeof messageDto>;
 export type ExchangeEntry = ReturnType<typeof entryDto> & { notes: ExchangePage<ExchangeNote> };
 export type ExchangeNote = ReturnType<typeof noteDto>;
 export type MessagesView = {
+  viewer?: string;
   groups: ExchangePage<ExchangeGroup>; groupId: string | null; threads: ExchangePage<ExchangeThread>;
   conversation: { thread: ExchangeThread; messages: ExchangePage<ExchangeMessage> } | null;
 };
 export type DiaryView = {
+  viewer?: string;
   groups: ExchangePage<ExchangeGroup>; groupId: string | null; entries: ExchangePage<ExchangeEntry>;
   discussion: { entry: ReturnType<typeof entryDto>; notes: ExchangePage<ExchangeNote> } | null;
 };

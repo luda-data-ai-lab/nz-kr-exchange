@@ -233,4 +233,44 @@ live("PostgreSQL 17 authentication concurrency (disposable seeded DB)", () => {
     expect((await call("/api/auth/me", { cookie: freshCookie })).status).toBe(401);
     expect(await db.session.count({ where: { userId: user.id } })).toBe(0);
   }, 60_000);
+
+  it("persists blocks and keeps report evidence immutable", async () => {
+    const login = async (nickname: string, ip: string) =>
+      token(await call("/api/auth/login", { body: { nickname, password: demoPassword }, ip }));
+    const liam = await login("kiwi_liam", "198.51.100.210");
+    const jina = await login("seoul_jina", "198.51.100.211");
+    const target = { targetType: "MESSAGE", targetId: "demo-message" };
+    await db.userBlock.deleteMany();
+    const flagged = { ...target, scope: "CONTENT", reason: "BULLYING" };
+    const sent = await Promise.all(Array.from({ length: 5 }, () => call("/api/reports", { cookie: liam, body: flagged })));
+    expect(sent.map((response) => response.status)).toEqual(Array(5).fill(201));
+    const where = { reporterId: "demo-2", targetId: "demo-message", status: "OPEN" } as const;
+    expect(await db.safetyReport.count({ where })).toBe(1);
+    const member = { ...flagged, scope: "MEMBER" };
+    for (const body of [{ ...flagged, reason: "OTHER" }, member, member,
+      { ...member, targetType: "THREAD", targetId: "demo-thread" }]) {
+      expect((await call("/api/reports", { cookie: liam, body })).status).toBe(201);
+    }
+    expect(await db.safetyReport.count({ where: { reporterId: "demo-2", status: "OPEN" } })).toBe(4);
+    const blocked = await Promise.all(Array.from({ length: 5 }, () => call("/api/blocks", { cookie: jina, body: target })));
+    expect(blocked.map((response) => response.status)).toEqual(Array(5).fill(201));
+    expect(await db.userBlock.count({ where: { blockerId: "demo-3", blockedId: "demo-1" } })).toBe(1);
+    expect((await call("/api/messages?threadId=demo-thread", { cookie: jina })).status).toBe(403);
+    const { items } = await (await call("/api/blocks", { cookie: jina })).json();
+    expect((await call(`/api/blocks/${items[0].id}/remove`, { cookie: jina, body: {} })).status).toBe(200);
+    expect((await call("/api/messages?threadId=demo-thread", { cookie: jina })).status).toBe(200);
+    expect((await call("/api/blocks", { cookie: jina, body: target })).status).toBe(201);
+    expect(await db.safetyReport.count({ where: { kind: "BLOCK", reporterId: "demo-3", status: "OPEN" } })).toBe(1);
+    expect(await db.auditLog.count({ where: { actorId: "demo-3", action: "USER_BLOCKED" } })).toBe(2);
+
+    const report = await db.safetyReport.findFirstOrThrow({ where });
+    const update = (data: object) => db.safetyReport.update({ where: { id: report.id }, data });
+    await expect(update({ evidence: {} })).rejects.toThrow();
+    await expect(update({ reportedUserId: "demo-4" })).rejects.toThrow();
+    await expect(db.safetyReport.delete({ where: { id: report.id } })).rejects.toThrow();
+    await expect(db.$executeRawUnsafe('TRUNCATE "SafetyReport"')).rejects.toThrow();
+    await update({ status: "DISMISSED" });
+    await expect(update({ status: "OPEN" })).rejects.toThrow();
+    await expect(db.userBlock.create({ data: { blockerId: "demo-2", blockedId: "demo-2" } })).rejects.toThrow();
+  }, 60_000);
 });

@@ -1,4 +1,4 @@
-# NZ-KR Exchange user manual (Slice 7)
+# NZ-KR Exchange user manual (Slice 8)
 
 NZ-KR Exchange is a private language exchange community for students in New Zealand and Korea.
 The home page introduces asynchronous language practice between New Zealand (Pacific/Auckland) and Korea (Asia/Seoul). Apply with an invitation and log in after approval to exchange messages and diary entries in your assigned groups.
@@ -38,6 +38,8 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 - The queue starts on **Open** with escalated flags first. Use **Escalated** for only those open flags, or **Previous** and **Next** to move between pages. The app assigns the source label, including when a learning item is blocked; users cannot set it.
 - Use **Safety filter tester** with fictional text to check the current rules without adding a flag.
 - Open **Learn** in the administrator navigation (/admin/learning). Choose **Topic cards**, **Phrase cards** or **Mini quiz**, then **Add item** or **Edit**. Fill in the Korean and English fields. For a quiz, enter two to four choices, pick the correct one, and add both explanations. Select **Save item**. Lower sort numbers appear first. Use **Deactivate** to hide an item from members or **Activate** to publish it. Successful changes are audited.
+- **Reports and blocks**, at the top of the same **Safety** page, collects member reports and block alerts from every group. Each item shows a copy of the post as it was when reported or used to block, the author and sender nicknames and the time. Filter by status and choose **Mark reviewed** or **Dismiss**. Viewing and handling are audited; handling does not change posts or blocks.
+- On a report or block item, choose **Suspend** and then **Confirm suspension** to end that member's sessions immediately and block login. Lifting a suspension and a separate permanent ban are not available yet. Revoke invite codes on the **Invite codes** page.
 
 ## Change language or open a manual
 
@@ -51,7 +53,7 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 - Use only a nickname and a preset avatar. There is no public member directory.
 - Do not share external links or move conversations to outside messaging services.
 - Signup nicknames, the signed-in safety check and administrator learning submissions block common link/domain patterns, phone numbers, email addresses, messenger/social IDs and administrator-configured keywords, including some spaced-out or full-width forms. If blocked, remove the contact detail, link or flagged word and try again; choose an unrelated nickname if needed. The filter cannot identify every kind of personal information. Use fictional, age-appropriate learning examples that never ask students to reveal personal details.
-- Tell a trusted parent or guardian if anything makes you feel unsafe. In-app reporting and blocking are not yet available.
+- If something makes you uncomfortable or unsafe, tell a trusted adult and use **Report** or **Block** on the post. Reporting is not an emergency service.
 
 ## Messages and exchange diary
 
@@ -61,6 +63,14 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 4. The clocks show the current Auckland and Seoul times; posts and notes show both local posting times. Use **Previous** and **Next** when more results are available.
 
 The server checks titles, messages, diary entries and all note fields for links, contact details, social IDs and blocked words. If your post is blocked, remove the flagged content and try again. Never share real names, school names, contact details or other private information; the filter cannot recognise everything.
+
+## Report and block
+
+- On **Messages** and **Diary**, every thread, reply, diary entry and note from another member has **Report** and **Block** buttons. Your own posts do not. There are no member profile pages, so reporting or blocking a member also starts from one of their posts.
+- **Report**: choose **This post** or **This member**, pick a reason and select **Send report**. A copy of the post at that moment is saved for administrators. Sending the same post with the same reason again before it is handled is saved once; a different post or a different reason is saved separately. Reporting does not hide anything and does not tell the other member.
+- **Block**: select **Block**, then **Block this member**. You immediately stop seeing each other's threads, replies, diary entries and notes, and cannot reply to them. A thread or diary entry started by the blocked member is hidden together with everyone's replies in it. An administrator is notified. Blocking again from the same post adds no new alert while the earlier one is unhandled. If you also want to report, **send the report first**.
+- **Unblock**: open **Members you blocked** at the bottom of Messages or Diary and select **Unblock**. Content stays hidden if the other member also blocked you.
+- Per account in 15 minutes you can send 10 reports and make 20 block or unblock changes.
 
 ## Run locally from Windows PowerShell
 
@@ -85,4 +95,4 @@ Open **Development-only demo accounts** on the login page for the sample account
 
 ## Planned features
 
-Future slices will add student-created quizzes shared within groups, reporting, blocking, guardian monitoring and voice clips.
+Future slices will add student-created quizzes shared within groups, a read-only guardian account role and voice clips.

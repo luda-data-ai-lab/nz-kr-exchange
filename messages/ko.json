@@ -53,6 +53,66 @@
     "original": "원래 표현",
     "suggested": "추천 표현"
   },
+  "reports": {
+    "report": "신고",
+    "block": "차단",
+    "scope": "신고 대상",
+    "scopes": {
+      "CONTENT": "이 글",
+      "MEMBER": "이 회원"
+    },
+    "reason": "신고 사유",
+    "reasons": {
+      "BULLYING": "괴롭힘 또는 불친절한 행동",
+      "INAPPROPRIATE": "부적절한 내용",
+      "PERSONAL_INFO": "개인정보",
+      "EXTERNAL_CONTACT": "앱 밖에서 연락하자는 요청",
+      "OTHER": "기타"
+    },
+    "submit": "신고 보내기",
+    "reported": "신고를 보냈어요. 관리자가 확인합니다. 불안하다면 믿을 수 있는 어른에게 알려 주세요.",
+    "blockHelp": "이 회원과 서로의 대화, 답장, 일기, 메모를 볼 수 없게 됩니다. 관리자에게 알림이 전달됩니다.",
+    "confirmBlock": "이 회원 차단하기",
+    "blockedMembers": "내가 차단한 회원",
+    "noBlocks": "차단한 회원이 없어요.",
+    "unblock": "차단 해제",
+    "queue": "신고·차단 목록",
+    "queueHelp": "신고하거나 차단할 때 보고 있던 글의 사본을 그대로 보관합니다. 열람과 처리는 감사 로그에 남습니다.",
+    "openCount": "미처리 신고·차단 알림",
+    "statusFilter": "신고 처리 상태 필터",
+    "pagination": "신고 목록 페이지",
+    "empty": "이 상태에 해당하는 신고가 없습니다.",
+    "kinds": {
+      "REPORT": "신고",
+      "BLOCK": "차단 알림"
+    },
+    "targets": {
+      "THREAD": "대화",
+      "MESSAGE": "메시지",
+      "ENTRY": "일기",
+      "NOTE": "일기 메모",
+      "MEMBER": "회원"
+    },
+    "reportedMember": "신고·차단된 회원",
+    "reporter": "보낸 회원",
+    "postedAt": "작성 시각",
+    "fields": {
+      "parentTitle": "상위 글",
+      "title": "제목",
+      "body": "내용",
+      "originalExcerpt": "원래 표현",
+      "suggestedText": "추천 표현"
+    },
+    "suspendHelp": "정지하면 이 회원의 세션이 즉시 종료되고 로그인할 수 없습니다.",
+    "confirmSuspend": "정지 확인",
+    "cancel": "취소",
+    "suspended": "계정을 정지했습니다.",
+    "auditSubmitted": "신고 접수",
+    "auditBlocked": "회원 차단",
+    "auditUnblocked": "회원 차단 해제",
+    "auditViewed": "신고 열람",
+    "auditReviewed": "신고 처리"
+  },
   "admin": {
     "safety": "안전",
     "learning": "학습",
@@ -326,6 +386,9 @@
       "SUSPENDED": "정지"
     },
     "errors": {
+      "OWN_CONTENT": "자신의 글은 신고하거나 차단할 수 없습니다.",
+      "BLOCK_NOT_FOUND": "이미 해제된 차단입니다.",
+      "REPORT_NOT_OPEN": "이미 처리한 신고입니다.",
       "DUPLICATE_QUIZ_CHOICES": "퀴즈 보기는 서로 달라야 합니다.",
       "LEARNING_NOT_FOUND": "이 학습 항목은 더 이상 사용할 수 없습니다.",
       "SIGNUPS_PAUSED": "신규 가입이 일시 중단되었습니다.",
