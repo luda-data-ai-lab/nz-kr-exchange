@@ -123,8 +123,9 @@ export function AdminLearningManager() {
     }
   }
 
-  function choose(nextKind: LearningKind) {
+  async function choose(nextKind: LearningKind) {
     if (saving || nextKind === kind) return;
+    if (catalog?.offset && !(await load(0))) return;
     setKind(nextKind);
     setEditor(null);
     setSaved(false);
@@ -137,7 +138,7 @@ export function AdminLearningManager() {
         <h1 className="text-3xl font-bold text-teal-950">{t.adminTitle}</h1>
         <p className="mt-3">{t.adminDescription}</p>
       </header>
-      <LearningSections kind={kind} select={choose} />
+      <LearningSections kind={kind} select={choose} busy={busy || saving} />
       {error != null && <p role="alert" className="text-red-800">{authMessage(error, a.errors)}</p>}
       {busy && <p role="status">{t.loading}</p>}
       {!catalog && !busy && <button className={learningButton} type="button" onClick={() => load(0)}>{t.retry}</button>}
@@ -149,8 +150,8 @@ export function AdminLearningManager() {
         {saveError != null && <p role="alert" className="text-red-800">{authMessage(saveError, a.errors)}</p>}
         {editor && <LearningEditor key={`${kind}:${editor.entry?.id ?? ""}`} kind={kind} entry={editor.entry}
           onSave={save} busy={saving || busy} />}
-        {catalog[kind].length === 0 && <p role="status">{t.empty}</p>}
-        <ul className="space-y-3">
+        {!busy && catalog[kind].length === 0 && <p role="status">{t.empty}</p>}
+        {!busy && <ul className="space-y-3">
           {catalog[kind].map((entry) => (
             <li key={entry.id} className={learningCard}>
               <p className="font-semibold">{entryTitle(entry, locale)}</p>
@@ -163,8 +164,9 @@ export function AdminLearningManager() {
               </div>
             </li>
           ))}
-        </ul>
-        <LearningPagination {...catalog} busy={busy || saving} navigate={(offset) => { setEditor(null); void load(offset); }} />
+        </ul>}
+        <LearningPagination offset={catalog.offset} limit={catalog.limit} hasMore={catalog.hasMore[kind]}
+          busy={busy || saving} navigate={(offset) => { setEditor(null); void load(offset); }} />
       </section>}
     </section>
   );

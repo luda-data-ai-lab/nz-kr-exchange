@@ -140,7 +140,7 @@ async function learningPage(tx: AuthTransaction, params: URLSearchParams, active
     topics.count(activeOnly), phrases.count(activeOnly), quizzes.count(activeOnly),
   ]);
   return { topics: topicRows, phrases: phraseRows, quizzes: quizRows, offset, limit,
-    hasMore: offset + limit < Math.max(topicCount, phraseCount, quizCount) };
+    hasMore: { topics: offset + limit < topicCount, phrases: offset + limit < phraseCount, quizzes: offset + limit < quizCount } };
 }
 
 function copyLearningText<K extends string>(fields: Record<K, number>, body: Record<string, unknown>) {

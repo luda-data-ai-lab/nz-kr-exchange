@@ -18,6 +18,12 @@ export function LearningHub() {
   const [grading, setGrading] = useState<string | null>(null);
   const [gradeError, setGradeError] = useState<unknown>(null);
 
+  async function choose(nextKind: LearningKind) {
+    if (nextKind === kind) return;
+    if (catalog?.offset && !(await load(0))) return;
+    setKind(nextKind);
+  }
+
   async function grade(event: FormEvent<HTMLFormElement>, questionId: string) {
     event.preventDefault();
     if (grading || grades[questionId]) return;
@@ -41,11 +47,11 @@ export function LearningHub() {
         <h1 className="text-3xl font-bold text-teal-950">{t.title}</h1>
         <p className="mt-3">{t.description}</p>
       </header>
-      <LearningSections kind={kind} select={setKind} />
+      <LearningSections kind={kind} select={choose} busy={busy} />
       {error != null && <p role="alert" className="text-red-800">{authMessage(error, a.errors)}</p>}
       {busy && <p role="status">{t.loading}</p>}
       {!catalog && !busy && <button className={learningButton} onClick={() => load(0)}>{t.retry}</button>}
-      {catalog && <section aria-busy={busy} className="space-y-4">
+      {catalog && !busy && <section className="space-y-4">
         <h2 className="text-xl font-bold">{t[kind]}</h2>
         {catalog[kind].length === 0 && <p role="status">{t.empty}</p>}
         {kind === "topics" && topicCadences.map((cadence) => {
@@ -106,7 +112,8 @@ export function LearningHub() {
             </form>;
           })}
         </>}
-        <LearningPagination {...catalog} busy={busy || grading !== null} navigate={load} />
+        <LearningPagination offset={catalog.offset} limit={catalog.limit} hasMore={catalog.hasMore[kind]}
+          busy={grading !== null} navigate={load} />
       </section>}
     </main>
   );

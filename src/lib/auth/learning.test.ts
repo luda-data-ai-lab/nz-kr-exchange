@@ -132,15 +132,18 @@ describe("student catalog and grading", () => {
       });
     });
     for (const [handler, url, account, defaultLimit] of [[read, path, "member", 50], [adminRead, adminPath, "admin", 20]] as const) {
-      expect(await (await handler(request(url, account))).json()).toMatchObject({ limit: defaultLimit, hasMore: true });
+      const onlyTopicsContinue = { topics: true, phrases: false, quizzes: false };
+      expect(await (await handler(request(url, account))).json()).toMatchObject({ limit: defaultLimit, hasMore: onlyTopicsContinue });
       const first = await (await handler(request(url + "?limit=1000", account))).json();
       const last = await (await handler(request(url + "?offset=50", account))).json();
-      expect(first).toMatchObject({ limit: 50, offset: 0, hasMore: true });
+      expect(first).toMatchObject({ limit: 50, offset: 0, hasMore: onlyTopicsContinue });
+      expect(first.phrases).toHaveLength(3);
+      expect(last.phrases).toEqual([]);
       expect(first.topics).toHaveLength(50);
       expect(last.topics).toHaveLength(8);
       expect(new Set([...first.topics, ...last.topics].map(({ id }) => id)).size).toBe(58);
       expect(await (await handler(request(url + "?offset=58", account))).json()).toMatchObject({
-        topics: [], phrases: [], quizzes: [], hasMore: false,
+        topics: [], phrases: [], quizzes: [], hasMore: { topics: false, phrases: false, quizzes: false },
       });
       for (const query of ["?limit=0", "?limit=1.5", "?offset=-1", "?offset=2147483648"]) {
         expect((await handler(request(url + query, account))).status).toBe(400);

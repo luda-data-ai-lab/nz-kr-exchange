@@ -22,7 +22,7 @@ type StudentQuiz = Pick<LearningContent["quizzes"], "promptKo" | "promptEn" | "c
 export type LearningEditorEntry<K extends LearningKind> = LearningContent[K] & {
   id: string; active: boolean; sortOrder: number;
 };
-type Page<T> = T & { offset: number; limit: number; hasMore: boolean };
+type Page<T> = T & { offset: number; limit: number; hasMore: Record<LearningKind, boolean> };
 export type LearningCatalog = Page<{
   topicRotation: Record<(typeof topicCadences)[number], number>;
   topics: (LearningContent["topics"] & { id: string })[];

@@ -8,12 +8,14 @@ import { useLocale } from "./LocaleProvider";
 export const learningButton = "rounded-lg border border-teal-800 px-3 py-2 text-sm font-semibold text-teal-900 aria-pressed:bg-teal-800 aria-pressed:text-white disabled:opacity-60";
 export const learningCard = "min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-4 [overflow-wrap:anywhere] sm:p-6";
 
-export function LearningSections({ kind, select }: { kind: LearningKind; select: (kind: LearningKind) => void }) {
+export function LearningSections({ kind, select, busy }: {
+  kind: LearningKind; select: (kind: LearningKind) => void; busy: boolean;
+}) {
   const { messages: { learning: t } } = useLocale();
   return (
     <div role="group" aria-label={t.sections} className="flex flex-wrap gap-2">
       {learningKinds.map((option) => (
-        <button className={learningButton} key={option} type="button" aria-pressed={kind === option}
+        <button className={learningButton} key={option} type="button" aria-pressed={kind === option} disabled={busy}
           onClick={() => select(option)}>{t[option]}</button>
       ))}
     </div>
@@ -64,8 +66,10 @@ export function useLearningCatalog<T>(url: string) {
     setError(null);
     try {
       setCatalog(await fetchCatalog<T>(url, offset));
+      return true;
     } catch (cause) {
       setError(cause);
+      return false;
     } finally {
       setBusy(false);
     }
