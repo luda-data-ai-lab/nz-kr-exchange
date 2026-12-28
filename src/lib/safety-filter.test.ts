@@ -31,6 +31,9 @@ describe("content safety filter", () => {
     ["phone", "+64 21 123 4567"],
     ["phone", "2026-13-28"],
     ["phone", "2026-12-32"],
+    ["phone", "010. 1234. 5678"],
+    ["phone", "2026. 13. 28."],
+    ["phone", "2026. 12. 28. 연락처 010. 1234. 5678"],
     ["phone", "0 1 0 - 1 2 3 4 - 5 6 7 8"],
     ["phone", "+1 (202) 555-0100"],
     ["email", "user @ example . com"],
@@ -70,6 +73,12 @@ describe("content safety filter", () => {
   it.each(["28/12/2026", "2026/12/28", "2026-12-28", "28.12.2026", "We met on 01-01-1999."])("allows calendar dates: %s", (date) => {
     expect(checkSafety(date).allowed).toBe(true);
   });
+
+  it.each(["2026. 12. 28.", "2026.12.28", "28. 12. 2026", "2026.  12.28", "오늘은 2026. 12. 28. 이에요."])(
+    "allows dot-separated calendar dates: %s", (date) => {
+      expect(checkSafety(date).allowed).toBe(true);
+    },
+  );
 
   it.each(["", "Hello. How are you?", "Ready. To start, take a breath.", "I instantly liked it.",
     "Auckland. NZ is beautiful.", "Seoul. KR is fun.", "Hello. Online classes are fun.", "Hello. Dev tools are useful.",

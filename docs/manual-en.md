@@ -1,7 +1,7 @@
-# NZ-KR Exchange user manual (Slice 6)
+# NZ-KR Exchange user manual (Slice 7)
 
 NZ-KR Exchange is a private language exchange community for students in New Zealand and Korea.
-The home page introduces asynchronous language practice between New Zealand (Pacific/Auckland) and Korea (Asia/Seoul). You can now apply with an invitation and log in after approval. Student messaging is not available yet.
+The home page introduces asynchronous language practice between New Zealand (Pacific/Auckland) and Korea (Asia/Seoul). Apply with an invitation and log in after approval to exchange messages and diary entries in your assigned groups.
 
 ## Apply, log in and recover access
 
@@ -53,6 +53,15 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 - Signup nicknames, the signed-in safety check and administrator learning submissions block common link/domain patterns, phone numbers, email addresses, messenger/social IDs and administrator-configured keywords, including some spaced-out or full-width forms. If blocked, remove the contact detail, link or flagged word and try again; choose an unrelated nickname if needed. The filter cannot identify every kind of personal information. Use fictional, age-appropriate learning examples that never ask students to reveal personal details.
 - Tell a trusted parent or guardian if anything makes you feel unsafe. In-app reporting and blocking are not yet available.
 
+## Messages and exchange diary
+
+1. Open **Messages** or **Exchange diary** in the header and choose a group under **Your groups**. If no group is listed, ask an administrator. Only approved accounts in the selected group can read or post there.
+2. In **Messages**, enter a title and text and select **Start thread**. Open a thread by its title and use **Post reply** to continue the conversation.
+3. In **Exchange diary**, choose Korean or English, write a title and a short entry, and select **Post diary entry**. Choose **Open notes** to leave **Encouragement** or a **Correction**. For a correction, include the original excerpt and your suggested wording as well as a short note.
+4. The clocks show the current Auckland and Seoul times; posts and notes show both local posting times. Use **Previous** and **Next** when more results are available.
+
+The server checks titles, messages, diary entries and all note fields for links, contact details, social IDs and blocked words. If your post is blocked, remove the flagged content and try again. Never share real names, school names, contact details or other private information; the filter cannot recognise everything.
+
 ## Run locally from Windows PowerShell
 
 Use Node.js 22.12 or later in the 22.x release line, and npm. This slice runs in mock mode without external service keys or PostgreSQL.
@@ -76,4 +85,4 @@ Open **Development-only demo accounts** on the login page for the sample account
 
 ## Planned features
 
-Future slices will add student-created quizzes shared within groups, messaging and exchange journals, reporting, and blocking.
+Future slices will add student-created quizzes shared within groups, reporting, blocking, guardian monitoring and voice clips.

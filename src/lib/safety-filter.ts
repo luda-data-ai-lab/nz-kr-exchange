@@ -53,7 +53,11 @@ const phoneCandidate = /(?:\+[ \t]*)?\d(?:[ \t()._\-·•/]*\d)*/gu;
 const year = String.raw`(?:19|20)\d{2}`;
 const month = "(?:0[1-9]|1[0-2])";
 const monthDay = String.raw`(?:0[1-9]|[12]\d|3[01])`;
-const calendarDate = new RegExp(String.raw`^(?:${year}([./-])${month}\1${monthDay}|${monthDay}([./-])${month}\2${year})$`, "u");
+const dot = String.raw`\.[ \t]*`;
+const calendarDate = new RegExp(
+  String.raw`^(?:${year}([/-])${month}\1${monthDay}|${monthDay}([/-])${month}\2${year}|${year}${dot}${month}${dot}${monthDay}|${monthDay}${dot}${month}${dot}${year})$`,
+  "u",
+);
 const messengerEnglish = "kakaotalk kakao instagram insta discord snapchat telegram tiktok facebook twitter whatsapp wechat openchat lineid".split(" ");
 const messenger = new RegExp(`(?<![a-z0-9])(?:${messengerEnglish.map(obfuscated).join("|")})(?![a-z0-9])`, "u");
 const messengerKorean = ["카카오톡", "카톡", "인스타", "디스코드", "스냅챗", "텔레그램", "틱톡", "페이스북", "트위터", "위챗", "오픈채팅", "라인아이디"];

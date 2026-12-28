@@ -1,4 +1,5 @@
 import { digest, hashPassword } from "./credentials";
+import type { ExchangeData } from "./exchange-store";
 import { defaultSettings } from "./public";
 
 export const demoPassword = "Demo-only-NZKR-2026";
@@ -62,5 +63,16 @@ export async function demoData() {
       { id: "quiz-kiwi", promptKo: "새를 뜻하는 영어 단어는 무엇인가요?", promptEn: "Which English word means ‘새’?", choices: ["Fish","Tree","Bird"], correctIndex: 2, explanationKo: "‘Bird’는 ‘새’라는 뜻이에요. 키위는 뉴질랜드에 사는 새예요.", explanationEn: "‘Bird’ means ‘새’. The kiwi is a bird from Aotearoa New Zealand." },
     ].map(withMetadata),
   };
-  return { inviteCode, users, group, memberships, settings, learning };
+  const exchange: ExchangeData = {
+    threads: [{ id: "demo-thread", groupId: group.id, authorId: "demo-1", title: "주말에 무엇을 했나요?",
+      createdAt: now, updatedAt: now }],
+    messages: [{ id: "demo-message", threadId: "demo-thread", authorId: "demo-1",
+      body: "I read a book this weekend. What did you do?", createdAt: now }],
+    entries: [{ id: "demo-diary", groupId: group.id, authorId: "demo-3", language: "en", title: "A rainy day",
+      body: "Today I walk in the rain. It was fun!", createdAt: now, updatedAt: now }],
+    notes: [{ id: "demo-diary-note", entryId: "demo-diary", authorId: "demo-1", kind: "CORRECTION",
+      body: "For an event that already happened, try the past tense.", originalExcerpt: "I walk in the rain",
+      suggestedText: "I walked in the rain", createdAt: now }],
+  };
+  return { inviteCode, users, group, memberships, settings, learning, exchange };
 }

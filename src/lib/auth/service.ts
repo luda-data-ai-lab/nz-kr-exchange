@@ -1,6 +1,8 @@
 import { createHmac } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { AppSettings, AuditLog, Group, InviteCode, Profile, Session, User } from "@prisma/client";
+import { entryDto, entryInput, exchangeId, exchangePage, exchangePageSize, exchangePaging, messageDto,
+  messageInput, noteDto, noteInput, threadDto, type DiaryView, type MessagesView } from "../exchange";
 import { learningFields, maxChoiceLength, phraseCategories, topicCadences, type AdminLearningCatalog, type LearningCatalog,
   type LearningContent, type LearningKind, type QuizGrade, type StudentTopic } from "../learning";
 import { interestPresets, languageLevels, languages, timeZones, type OwnProfile, type ProfileSettings } from "../profile";
@@ -469,6 +471,153 @@ export class AuthService {
     }, write ? undefined : "snapshot");
   }
 
+  private async exchangeTransaction<T>(token: string | undefined, ip: string, write: boolean,
+    work: (tx: AuthTransaction, user: User, now: Date) => Promise<T>) {
+    const actor = await this.repository.transaction((tx) => requireApprovedUser(tx, token, this.clock()), "snapshot");
+    await this.rateLimit(write ? "exchange_write" : "exchange_read", ip, actor.user.id, write ? 20 : 60, write ? 80 : 120);
+    const { value, session, role, now } = await this.repository.transaction(async (tx) => {
+      if (write) await tx.lockUser(actor.user.id);
+      const now = this.clock();
+      const { user, session } = await requireApprovedUser(tx, token, now);
+      return { value: await work(tx, user, now), session, role: user.role, now };
+    }, write ? undefined : "snapshot");
+    if (role === "MEMBER") await this.touch(session, now);
+    return value;
+  }
+
+  private async exchangeGroup(tx: AuthTransaction, userId: string, groupId: string | null) {
+    if (!groupId || !await tx.exchange.isMember(groupId, userId)) fail(403, "FORBIDDEN");
+    return groupId;
+  }
+
+  private async exchangeSelection(tx: AuthTransaction, userId: string, params: URLSearchParams,
+    targetGroupId?: string) {
+    const groupsPaging = exchangePaging(params, "groupOffset", "groupLimit");
+    const paging = exchangePaging(params);
+    const detailPaging = exchangePaging(params, "detailOffset", "detailLimit");
+    const requested = params.has("groupId") ? exchangeId(params.get("groupId")) : undefined;
+    if (!groupsPaging || !paging || !detailPaging || requested === null) fail(400, "INVALID_INPUT");
+    if (requested !== undefined) await this.exchangeGroup(tx, userId, requested);
+    if (targetGroupId !== undefined) {
+      await this.exchangeGroup(tx, userId, targetGroupId);
+      if (requested !== undefined && requested !== targetGroupId) fail(403, "FORBIDDEN");
+    }
+    const groups = exchangePage(await tx.exchange.groups(userId, groupsPaging), groupsPaging);
+    return { groups, groupId: requested ?? targetGroupId ?? groups.items[0]?.id ?? null, paging, detailPaging };
+  }
+
+  async messages(token: string | undefined, ip: string, params = new URLSearchParams()): Promise<MessagesView> {
+    return this.exchangeTransaction(token, ip, false, async (tx, user) => {
+      const id = params.has("threadId") ? exchangeId(params.get("threadId")) : undefined;
+      if (id === null) fail(400, "INVALID_INPUT");
+      const thread = id ? await tx.exchange.thread(id) : null;
+      if (id && !thread) fail(403, "FORBIDDEN");
+      const { groups, groupId, paging, detailPaging } = await this.exchangeSelection(tx, user.id, params, thread?.groupId);
+      const threads = groupId ? await tx.exchange.threads(groupId, paging) : [];
+      const conversation = thread ? {
+        thread: threadDto(thread),
+        messages: exchangePage((await tx.exchange.messages(thread.id, detailPaging)).map(messageDto), detailPaging),
+      } : null;
+      return { groups, groupId, threads: exchangePage(threads.map(threadDto), paging), conversation };
+    });
+  }
+
+  async diary(token: string | undefined, ip: string, params = new URLSearchParams()): Promise<DiaryView> {
+    return this.exchangeTransaction(token, ip, false, async (tx, user) => {
+      const id = params.has("entryId") ? exchangeId(params.get("entryId")) : undefined;
+      if (id === null) fail(400, "INVALID_INPUT");
+      const entry = id ? await tx.exchange.entry(id) : null;
+      if (id && !entry) fail(403, "FORBIDDEN");
+      const { groups, groupId, paging, detailPaging } = await this.exchangeSelection(tx, user.id, params, entry?.groupId);
+      const rows = exchangePage(groupId ? await tx.exchange.entries(groupId, paging) : [], paging);
+      const preview = { offset: 0, limit: exchangePageSize };
+      const entries = await Promise.all(rows.items.map(async (row) => ({
+        ...entryDto(row), notes: exchangePage((await tx.exchange.notes(row.id, preview)).map(noteDto), preview),
+      })));
+      const discussion = entry ? {
+        entry: entryDto(entry),
+        notes: exchangePage((await tx.exchange.notes(entry.id, detailPaging)).map(noteDto), detailPaging),
+      } : null;
+      return { groups, groupId, entries: { ...rows, items: entries }, discussion };
+    });
+  }
+
+  private async writeExchange<T>(token: string | undefined, ip: string, context: "message" | "diary" | "comment",
+    prepare: (tx: AuthTransaction, user: User, now: Date) => Promise<{
+      texts: string[]; save: () => Promise<T>;
+    }>) {
+    const result = await this.exchangeTransaction(token, ip, true, async (tx, user, now) => {
+      const { texts, save } = await prepare(tx, user, now);
+      const keywords = (await tx.readSettings()).blockedKeywords;
+      const categories = [...new Set(texts.flatMap((value) => checkSafety(value, keywords).categories))];
+      if (categories.length) {
+        const { escalated } = await tx.recordSafetyFlag({ userId: user.id, context, categories,
+          contentLength: texts.reduce((length, value) => length + value.length, 0), createdAt: now });
+        return { blocked: { categories, escalated } } as const;
+      }
+      return { saved: await save() } as const;
+    });
+    if (result.blocked) throw new SafetyBlockedError(result.blocked.categories, result.blocked.escalated);
+    return result.saved;
+  }
+
+  async postMessage(token: string | undefined, body: Record<string, unknown>, ip: string) {
+    return this.writeExchange(token, ip, "message", async (tx, user, now) => {
+      const input = messageInput(body);
+      if (!input) fail(400, "INVALID_INPUT");
+      const thread = "threadId" in input ? await tx.exchange.thread(input.threadId) : null;
+      const title = "title" in input ? input.title : undefined;
+      const groupId = await this.exchangeGroup(tx, user.id, "groupId" in input ? input.groupId : thread?.groupId ?? null);
+      return { texts: title ? [title, input.body] : [input.body], save: async () => {
+        const parent = title ? await tx.exchange.createThread({
+          groupId, title, authorId: user.id, createdAt: now, updatedAt: now,
+        }) : thread;
+        if (!parent) fail(403, "FORBIDDEN");
+        const message = await tx.exchange.createMessage({
+          threadId: parent.id, authorId: user.id, body: input.body, createdAt: now,
+        });
+        const metadata = { groupId, threadId: parent.id, messageId: message.id };
+        if (!thread) await tx.addAudit({ actorId: user.id, targetUserId: user.id, action: "MESSAGE_THREAD_CREATED",
+          reason: "USER_REQUEST", metadata, createdAt: now });
+        await tx.addAudit({ actorId: user.id, targetUserId: user.id, action: "MESSAGE_POSTED",
+          reason: "USER_REQUEST", metadata, createdAt: now });
+        return { thread: threadDto({ ...parent, updatedAt: parent.updatedAt < now ? now : parent.updatedAt }),
+          message: messageDto(message) };
+      } };
+    });
+  }
+
+  async postDiary(token: string | undefined, body: Record<string, unknown>, ip: string) {
+    return this.writeExchange(token, ip, "diary", async (tx, user, now) => {
+      const input = entryInput(body);
+      if (!input) fail(400, "INVALID_INPUT");
+      await this.exchangeGroup(tx, user.id, input.groupId);
+      return { texts: [input.title, input.body], save: async () => {
+        const entry = await tx.exchange.createEntry({ ...input, authorId: user.id, createdAt: now, updatedAt: now });
+        await tx.addAudit({ actorId: user.id, targetUserId: user.id, action: "DIARY_ENTRY_CREATED",
+          reason: "USER_REQUEST", metadata: { groupId: entry.groupId, entryId: entry.id }, createdAt: now });
+        return { entry: entryDto(entry) };
+      } };
+    });
+  }
+
+  async postDiaryNote(token: string | undefined, body: Record<string, unknown>, ip: string) {
+    return this.writeExchange(token, ip, "comment", async (tx, user, now) => {
+      const input = noteInput(body);
+      if (!input) fail(400, "INVALID_INPUT");
+      const entry = await tx.exchange.entry(input.entryId);
+      const groupId = await this.exchangeGroup(tx, user.id, entry?.groupId ?? null);
+      const texts = [input.body, input.originalExcerpt, input.suggestedText].filter((value) => value !== null);
+      return { texts, save: async () => {
+        const note = await tx.exchange.createNote({ ...input, authorId: user.id, createdAt: now });
+        await tx.addAudit({ actorId: user.id, targetUserId: user.id, action: "DIARY_NOTE_CREATED",
+          reason: "USER_REQUEST", metadata: { groupId, entryId: input.entryId, noteId: note.id, kind: input.kind },
+          createdAt: now });
+        return { note: noteDto(note) };
+      } };
+    });
+  }
+
   async learning(token: string | undefined, ip: string, params = new URLSearchParams()): Promise<LearningCatalog> {
     const { user } = await this.repository.transaction((tx) => requireApprovedUser(tx, token, this.clock()), "snapshot");
     await this.rateLimit("learning_read", ip, user.id, 60, 120);
@@ -729,6 +878,7 @@ export class AuthService {
       const userId = settingText(body.userId, 128, true);
       const action = body.action;
       if (action !== "add" && action !== "remove") fail(400, "INVALID_INPUT");
+      if (userId !== admin.id) await tx.lockUser(userId);
       const group = await tx.groupById(groupId);
       if (!group) fail(404, "GROUP_NOT_FOUND");
       const member = await tx.userById(userId);

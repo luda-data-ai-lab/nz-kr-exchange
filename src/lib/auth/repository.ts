@@ -8,6 +8,7 @@ import { safetyFlagStatuses, type SafetyCategory, type SafetyContext, type Safet
   type SafetyReviewReason, type SafetyReviewStatus } from "../safety-filter";
 import { createAuthDatabase } from "./database";
 import { demoData } from "./demo";
+import { mockExchange, prismaExchange, type ExchangeData, type ExchangeStore } from "./exchange-store";
 import { defaultSettings, type AdminSettings } from "./public";
 
 type UserChanges = Partial<Pick<User, "passwordHash" | "status" | "tokenVersion" | "mustChangePassword" |
@@ -47,6 +48,7 @@ function matchesSafetyFilter(flag: SafetyFlag, filter: SafetyFlagFilter) {
 }
 
 export interface AuthTransaction {
+  exchange: ExchangeStore;
   learning: { [K in LearningKind]: LearningStore<LearningContent[K]> };
   featuredTopic(cadence: TopicCadence, rotation: number): Promise<LearningRow<LearningContent["topics"]> | null>;
   userByNickname(nickname: string): Promise<User | null>;
@@ -146,6 +148,7 @@ function prismaTransaction(db: Prisma.TransactionClient): AuthTransaction {
   }
   return {
     learning,
+    exchange: prismaExchange(db),
     async featuredTopic(cadence, rotation) {
       const where = { cadence, active: true };
       const count = await db.topicCard.count({ where });
@@ -282,6 +285,7 @@ export class PrismaAuthRepository implements AuthRepository {
 }
 
 type MockState = {
+  exchange: ExchangeData;
   learning: { [K in LearningKind]: LearningRow<LearningContent[K]>[] };
   users: User[];
   profiles: Profile[];
@@ -337,6 +341,7 @@ function mockTransaction(state: MockState): AuthTransaction {
     return ++previous.count;
   }
   return {
+    exchange: mockExchange(state),
     learning: {
       topics: mockLearningStore<LearningContent["topics"]>(state.learning.topics),
       phrases: mockLearningStore<LearningContent["phrases"]>(state.learning.phrases),
@@ -477,11 +482,12 @@ export class MockAuthRepository implements AuthRepository {
 
   constructor(seed: Promise<Pick<Awaited<ReturnType<typeof demoData>>, "users" | "inviteCode"> &
     Partial<Awaited<ReturnType<typeof demoData>>>> = demoData()) {
-    this.state = seed.then(({ users, inviteCode, group, memberships, settings, learning }) => ({
+    this.state = seed.then(({ users, inviteCode, group, memberships, settings, learning, exchange }) => ({
       users, profiles: [], invites: [inviteCode], sessions: [], audit: [], safetyFlags: [], rates: new Map(),
       groups: group ? [group] : [], memberships: memberships ?? [],
       settings: settings ?? { ...defaultSettings, id: "default", updatedAt: new Date(), updatedById: null },
       learning: learning ?? { topics: [], phrases: [], quizzes: [] },
+      exchange: exchange ?? { threads: [], messages: [], entries: [], notes: [] },
     }));
   }
 
