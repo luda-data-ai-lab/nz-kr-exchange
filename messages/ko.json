@@ -17,6 +17,7 @@
   "startTitle": "사용자 매뉴얼 읽기",
   "availability": "초대 코드가 있으면 가입을 신청하세요. 관리자 승인 후 로그인할 수 있습니다.",
   "admin": {
+    "safety": "안전",
     "navigation": "관리자 메뉴",
     "overview": "개요",
     "members": "회원",
@@ -61,13 +62,64 @@
     "helpUrl": "문의 URL(HTTP 또는 HTTPS)",
     "helpLink": "문의하기",
     "blockedKeywords": "금칙어",
-    "keywordsHelp": "한 줄에 하나씩, 최대 50개까지 입력할 수 있습니다(최대 40자씩). 콘텐츠 필터는 추후 제공됩니다.",
+    "keywordsHelp": "가입 닉네임과 안전 검사에 적용됩니다. 한 줄에 하나씩, 최대 50개(각 40자)까지 입력하세요. 개인정보는 입력하지 마세요.",
     "loginRateLimit": "IP와 닉네임별 로그인 제한(15분당 3–60회)",
     "signupRateLimit": "닉네임별 가입 제한(15분당 1–30회)",
     "signupsPaused": "신규 가입 일시중단",
     "enableVoiceClips": "음성 클립 제공 시 활성화(아직 미구현)",
     "enableFileUploads": "파일 업로드(v1에서 비활성화)",
     "saveSettings": "설정 저장"
+  },
+  "safety": {
+    "title": "안전 플래그",
+    "description": "차단된 원문은 표시하지 않으며 차단 유형과 시도 정보만 표시합니다.",
+    "openCount": "미처리 플래그",
+    "escalatedCount": "미처리 우선 검토 플래그",
+    "queue": "플래그 목록",
+    "statusFilter": "처리 상태 필터",
+    "empty": "이 상태에 해당하는 플래그가 없습니다.",
+    "anonymous": "익명 가입 신청",
+    "escalated": "우선 검토",
+    "attempts": "24시간 내 시도 횟수",
+    "length": "입력 길이",
+    "reviewedAt": "검토 시각",
+    "reason": "검토 사유(선택)",
+    "noReason": "사유 없음",
+    "markReviewed": "검토 완료",
+    "dismiss": "기각",
+    "tester": "안전 필터 테스트",
+    "testerHelp": "가상의 예시만 사용하세요. 테스트는 플래그를 만들지 않습니다.",
+    "testText": "예시 문구(최대 2,000자)",
+    "testSubmit": "문구 검사",
+    "testAllowed": "허용됨",
+    "testBlocked": "차단됨",
+    "auditReviewed": "안전 플래그 검토",
+    "statuses": {
+      "ALL": "전체",
+      "OPEN": "미처리",
+      "REVIEWED": "검토 완료",
+      "DISMISSED": "기각"
+    },
+    "contexts": {
+      "signup_nickname": "가입 닉네임",
+      "safety_check": "안전 검사",
+      "message": "메시지",
+      "diary": "일기",
+      "comment": "댓글",
+      "quiz": "퀴즈"
+    },
+    "categories": {
+      "url": "링크",
+      "phone": "전화번호",
+      "email": "이메일 주소",
+      "messenger_id": "메신저 또는 SNS 아이디",
+      "blocked_keyword": "금칙어"
+    },
+    "reasons": {
+      "POLICY_VIOLATION": "정책 위반",
+      "FALSE_POSITIVE": "오탐",
+      "NO_ACTION_NEEDED": "조치 불필요"
+    }
   },
   "profile": {
     "auditUpdated": "프로필 변경",
@@ -173,6 +225,8 @@
       "ACCOUNT_SUSPENDED": "정지된 계정입니다.",
       "INVALID_INPUT": "입력 내용을 확인하세요.",
       "INVALID_NICKNAME": "형식에 맞는 닉네임을 입력하세요.",
+      "SAFETY_BLOCKED": "링크, 연락처, SNS 아이디 또는 금칙어를 빼고 다시 시도하세요.",
+      "SAFETY_FLAG_NOT_OPEN": "이미 처리되었거나 없는 플래그입니다.",
       "SAME_LANGUAGE": "모국어와 배우는 언어는 서로 달라야 합니다.",
       "INVALID_AVATAR": "기본 제공 아바타를 선택하세요.",
       "INVALID_PASSWORD": "12자 이상, UTF-8 기준 72바이트 이하인 다른 비밀번호를 선택하세요.",

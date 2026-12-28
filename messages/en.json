@@ -17,6 +17,7 @@
   "startTitle": "Read the user manual",
   "availability": "Have an invite code? Apply to join. An administrator must approve your account before you can log in.",
   "admin": {
+    "safety": "Safety",
     "navigation": "Administrator navigation",
     "overview": "Overview",
     "members": "Members",
@@ -61,13 +62,64 @@
     "helpUrl": "Help URL (HTTP or HTTPS)",
     "helpLink": "Get help",
     "blockedKeywords": "Blocked keywords",
-    "keywordsHelp": "One per line, up to 50 keywords and 40 characters each. Content filtering is planned for a later slice.",
+    "keywordsHelp": "Used for signup nicknames and safety checks. Enter one per line, up to 50 keywords and 40 characters each. Do not enter personal information.",
     "loginRateLimit": "Login limit per IP and nickname (3–60 per 15 min)",
     "signupRateLimit": "Signup limit per nickname (1–30 per 15 min)",
     "signupsPaused": "Pause new signups",
     "enableVoiceClips": "Enable voice clips when available (not yet implemented)",
     "enableFileUploads": "File uploads (disabled in v1)",
     "saveSettings": "Save settings"
+  },
+  "safety": {
+    "title": "Safety flags",
+    "description": "The queue shows rule categories and attempt metadata, never the blocked text.",
+    "openCount": "Open flags",
+    "escalatedCount": "Escalated open flags",
+    "queue": "Flag queue",
+    "statusFilter": "Filter by status",
+    "empty": "No flags match this filter.",
+    "anonymous": "Anonymous signup",
+    "escalated": "Escalated",
+    "attempts": "Attempts in 24 hours",
+    "length": "Text length",
+    "reviewedAt": "Reviewed at",
+    "reason": "Review reason (optional)",
+    "noReason": "No reason",
+    "markReviewed": "Mark reviewed",
+    "dismiss": "Dismiss",
+    "tester": "Safety filter tester",
+    "testerHelp": "Use fictional text only. Tests do not create flags.",
+    "testText": "Example text (up to 2,000 characters)",
+    "testSubmit": "Test text",
+    "testAllowed": "Allowed",
+    "testBlocked": "Blocked",
+    "auditReviewed": "Safety flag reviewed",
+    "statuses": {
+      "ALL": "All",
+      "OPEN": "Open",
+      "REVIEWED": "Reviewed",
+      "DISMISSED": "Dismissed"
+    },
+    "contexts": {
+      "signup_nickname": "Signup nickname",
+      "safety_check": "Safety check",
+      "message": "Message",
+      "diary": "Diary",
+      "comment": "Comment",
+      "quiz": "Quiz"
+    },
+    "categories": {
+      "url": "Link",
+      "phone": "Phone number",
+      "email": "Email address",
+      "messenger_id": "Messenger or social ID",
+      "blocked_keyword": "Blocked keyword"
+    },
+    "reasons": {
+      "POLICY_VIOLATION": "Policy violation",
+      "FALSE_POSITIVE": "False positive",
+      "NO_ACTION_NEEDED": "No action needed"
+    }
   },
   "profile": {
     "auditUpdated": "Profile updated",
@@ -173,6 +225,8 @@
       "ACCOUNT_SUSPENDED": "This account has been suspended.",
       "INVALID_INPUT": "Check the information you entered.",
       "INVALID_NICKNAME": "Choose a nickname in the requested format.",
+      "SAFETY_BLOCKED": "Remove links, contact details, social IDs, or blocked words and try again.",
+      "SAFETY_FLAG_NOT_OPEN": "This flag is no longer open.",
       "SAME_LANGUAGE": "Your first language and the language you are learning must be different.",
       "INVALID_AVATAR": "Select a preset avatar.",
       "INVALID_PASSWORD": "Choose a different password with at least 12 characters and no more than 72 UTF-8 bytes.",

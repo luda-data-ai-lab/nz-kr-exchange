@@ -18,6 +18,12 @@ enum AccountStatus {
   SUSPENDED
 }
 
+enum SafetyFlagStatus {
+  OPEN
+  REVIEWED
+  DISMISSED
+}
+
 model User {
   id                    String        @id @default(cuid())
   nickname              String        @unique
@@ -40,6 +46,7 @@ model User {
   sessions              Session[]
   groupMemberships      GroupMembership[]
   profile               Profile?
+  safetyFlags           SafetyFlag[]
 }
 
 model Group {
@@ -142,4 +149,24 @@ model Profile {
   timeZone         String
   interests        String[] @default([])
   updatedAt        DateTime @updatedAt
+}
+
+model SafetyFlag {
+  id            String           @id @default(cuid())
+  userId        String?
+  user          User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  context       String
+  categories    String[]
+  contentLength Int
+  attemptCount  Int
+  escalated     Boolean
+  status        SafetyFlagStatus @default(OPEN)
+  reviewedById  String?
+  reviewedAt    DateTime?
+  reviewNote    String?
+  createdAt     DateTime         @default(now())
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([createdAt])
 }

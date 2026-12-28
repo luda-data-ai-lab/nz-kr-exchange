@@ -88,6 +88,37 @@ live("PostgreSQL 17 authentication concurrency (disposable seeded DB)", () => {
     });
     expect(admin.status).toBe(200);
     const adminCookie = token(admin);
+    const safetyPath = "/api/safety/check";
+    const flagsPath = "/api/admin/safety/flags";
+    const blockedText = "synthetic@example.invalid";
+    const checks = await Promise.all(Array.from({ length: 3 }, () => call(safetyPath, {
+      cookie: memberCookie, body: { text: blockedText, context: "diary" },
+    })));
+    expect(checks.map(({ status }) => status)).toEqual([422, 422, 422]);
+    const flags = await db.safetyFlag.findMany({ where: { userId: user.id }, orderBy: { attemptCount: "asc" } });
+    expect(flags.map(({ attemptCount, escalated }) => [attemptCount, escalated])).toEqual([[1, false], [2, false], [3, true]]);
+    expect(flags[2]).toMatchObject({ categories: ["email"], context: "diary", contentLength: blockedText.length });
+    for (const invalid of [{ context: "untrusted" }, { contentLength: -1 }, { attemptCount: 0 },
+      { categories: [blockedText] }, { reviewNote: blockedText }]) {
+      await expect(db.safetyFlag.update({ where: { id: flags[2].id }, data: invalid })).rejects.toThrow();
+    }
+    expect((await call(flagsPath, { cookie: memberCookie })).status).toBe(403);
+    const queue = await (await call(flagsPath, { cookie: adminCookie })).json();
+    expect(queue).toMatchObject({ openCount: 3, escalatedCount: 1 });
+    expect(queue.flags[0].user.nickname).toBe("kiwi_mia");
+    expect((await call(safetyPath, { cookie: adminCookie, body: { text: blockedText, dryRun: true } })).status).toBe(200);
+    const reviewPath = `${flagsPath}/${flags[2].id}`;
+    const reviews = await Promise.all(Array.from({ length: 2 }, () => call(reviewPath, {
+      cookie: adminCookie, body: { status: "REVIEWED", reason: "POLICY_VIOLATION", ignoredText: blockedText },
+    })));
+    expect(reviews.map(({ status }) => status).sort()).toEqual([200, 404]);
+    expect(await db.safetyFlag.findUnique({ where: { id: flags[2].id } })).toMatchObject({
+      status: "REVIEWED", reviewNote: "POLICY_VIOLATION",
+    });
+    const safetyAudit = await db.auditLog.findMany({ where: { action: "SAFETY_FLAG_REVIEWED" } });
+    expect(safetyAudit).toHaveLength(1);
+    expect(safetyAudit[0].metadata).toEqual({ flagId: flags[2].id, status: "REVIEWED" });
+    expect(JSON.stringify({ safetyAudit, flags, queue })).not.toContain(blockedText);
     const groupResponse = await call("/api/admin/groups", { cookie: adminCookie, body: { name: `Live ${suffix}` } });
     expect(groupResponse.status).toBe(201);
     const { group } = await groupResponse.json();

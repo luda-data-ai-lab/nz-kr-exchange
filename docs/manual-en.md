@@ -1,4 +1,4 @@
-# NZ-KR Exchange user manual (Slice 4)
+# NZ-KR Exchange user manual (Slice 5)
 
 NZ-KR Exchange is a private language exchange community for students in New Zealand and Korea.
 The home page introduces asynchronous language practice between New Zealand (Pacific/Auckland) and Korea (Asia/Seoul). You can now apply with an invitation and log in after approval. Student messaging is not available yet.
@@ -14,7 +14,7 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 
 - After logging in, select **My profile** (/profile) in the header. Choose a preset avatar, your time zone (New Zealand or Korea), your first language, the language you are learning (it must be the other one), your level in it and, optionally, interests. Select **Save profile**.
 - Your nickname is your login name and cannot be changed here. There are no boxes for your real name, school, contact details or location, and there is no photo upload.
-- You can open only your own profile page; other members cannot see your profile and there is no member directory. An administrator (after two-step verification) can see your nickname and preset avatar on the member management screen, but only you can see your time zone, languages, level and interests. An administrator's audit log records that you saved it and when, not what you chose.
+- You can open only your own profile page; other members cannot see your profile and there is no member directory. An administrator (after two-step verification) can see your nickname and preset avatar in member management and on flags associated with your account, but only you can see your time zone, languages, level and interests. An administrator's audit log records that you saved it and when, not what you chose.
 - The same page shows the current date and time in New Zealand (Pacific/Auckland) and Korea (Asia/Seoul). Daylight saving is applied automatically: New Zealand is 4 hours ahead of Korea in the New Zealand summer and 3 hours ahead in winter. The times come from your device clock.
 - You can save up to 10 times in 15 minutes.
 
@@ -27,7 +27,9 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 - For recovery, select **Issue temporary password** and hand it to the member privately. It is shown only once, revokes existing sessions and allows one login. Hide it once delivered.
 - Open **Invites** (/admin/invites) to issue an invite for a group. Set a label, a maximum number of uses and the days until expiry. Copy the code before leaving; it is shown only once. Share it privately. **Revoke invite** stops new applications using that code; it does not remove existing members.
 - Open **Settings** (/admin/settings) to set the Korean and English service names, announcements and safety notices. Leave the help URL blank to hide the help link. **Pause new signups** stops new applications while leaving existing accounts and pending applications available. Turn it off and save to resume.
-- Login and signup rate limits are adjustable. Blocked keywords and the voice-clip flag are saved for future features; they do not turn on filtering or recording. File uploads remain off.
+- Login and signup rate limits are adjustable. Saving blocked keywords applies them to future signup nickname and safety checks; do not enter personal information. Voice clips are not available yet and file uploads remain off.
+- Open **Safety** (/admin/safety) to filter flags by status and see categories, context, attempted text length, date and attempt count, never the blocked text. The third and later blocks for a signed-in account within 24 hours are marked **Escalated**; anonymous signups are not grouped together. Select **Mark reviewed** or **Dismiss** and optionally choose a preset reason. Both actions are audited and neither changes the account's status.
+- Use **Safety filter tester** with fictional text to check the current rules without adding a flag.
 
 ## Change language or open a manual
 
@@ -40,6 +42,7 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 - Do not post or share personal details such as your real name, address, school, phone number, email, or messaging accounts.
 - Use only a nickname and a preset avatar. There is no public member directory.
 - Do not share external links or move conversations to outside messaging services.
+- Signup nicknames and the signed-in safety check block common link/domain patterns, phone numbers, email addresses, messenger/social IDs and administrator-configured keywords, including some spaced-out or full-width forms. If blocked, remove the contact detail, link or flagged word and try again; choose an unrelated nickname if needed. The filter cannot identify every kind of personal information. Messaging, journals and quizzes are not yet available.
 - Tell a trusted parent or guardian if anything makes you feel unsafe. In-app reporting and blocking are not yet available.
 
 ## Run locally from Windows PowerShell

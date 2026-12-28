@@ -1,7 +1,9 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { Prisma, type AppSettings, type AuditLog, type Group, type GroupMembership, type InviteCode, type Profile, type Session, type User } from "@prisma/client";
+import { Prisma, type AppSettings, type AuditLog, type Group, type GroupMembership, type InviteCode, type Profile,
+  type SafetyFlag, type SafetyFlagStatus, type Session, type User } from "@prisma/client";
 import { getMode } from "../env";
+import type { SafetyCategory, SafetyContext, SafetyReviewReason, SafetyReviewStatus } from "../safety-filter";
 import { createAuthDatabase } from "./database";
 import { demoData } from "./demo";
 import { defaultSettings, type AdminSettings } from "./public";
@@ -14,6 +16,11 @@ type NewAudit = Omit<AuditLog, "id" | "metadata"> & { metadata?: Prisma.InputJso
 type NewInvite = Omit<InviteCode, "id" | "usedCount" | "revokedAt">;
 type NewGroup = Omit<Group, "id">;
 type MemberRow = User & { groupMemberships: { group: Pick<Group, "id" | "name"> }[]; inviteCode: { groupName: string } | null };
+type NewSafetyFlag = Pick<SafetyFlag, "userId" | "contentLength" | "createdAt"> &
+  { context: SafetyContext; categories: SafetyCategory[] };
+type SafetyFlagRow = SafetyFlag & { user: Pick<User, "nickname" | "avatarPreset"> | null };
+type SafetyReview = { flagId: string; adminId: string; status: SafetyReviewStatus; reason: SafetyReviewReason | null; now: Date };
+const safetyWindow = 24 * 60 * 60_000;
 
 export interface AuthTransaction {
   userByNickname(nickname: string): Promise<User | null>;
@@ -44,6 +51,10 @@ export interface AuthTransaction {
   removeUserSessions(userId: string): Promise<void>;
   addAudit(audit: NewAudit): Promise<void>;
   recentAudit(): Promise<AuditLog[]>;
+  recordSafetyFlag(data: NewSafetyFlag): Promise<SafetyFlag>;
+  listSafetyFlags(status?: SafetyFlagStatus): Promise<SafetyFlagRow[]>;
+  countOpenSafetyFlags(escalated?: boolean): Promise<number>;
+  reviewSafetyFlag(data: SafetyReview): Promise<SafetyFlag | null>;
   chargeAttempt(key: string, now: Date, windowMs: number, limit: number): Promise<boolean>;
   reserveAttempt(key: string, now: Date, windowMs: number, limit: number): Promise<number | null>;
   attempts(key: string, now: Date): Promise<number>;
@@ -125,6 +136,25 @@ function prismaTransaction(db: Prisma.TransactionClient): AuthTransaction {
       await db.auditLog.create({ data });
     },
     recentAudit: () => db.auditLog.findMany({ take: 50, orderBy: { createdAt: "desc" } }),
+    async recordSafetyFlag({ userId, context, categories, contentLength, createdAt }) {
+      const attemptCount = 1 + (userId === null ? 0 : await db.safetyFlag.count({
+        where: { userId, createdAt: { gt: new Date(createdAt.getTime() - safetyWindow), lte: createdAt } },
+      }));
+      return db.safetyFlag.create({ data: { userId, context, categories, contentLength, createdAt,
+        attemptCount, escalated: attemptCount >= 3 } });
+    },
+    listSafetyFlags: (status) => db.safetyFlag.findMany({
+      where: { status }, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      include: { user: { select: { nickname: true, avatarPreset: true } } },
+    }),
+    countOpenSafetyFlags: (escalated) => db.safetyFlag.count({ where: { status: "OPEN", escalated } }),
+    async reviewSafetyFlag({ flagId, adminId, status, reason, now }) {
+      const [flag] = await db.safetyFlag.updateManyAndReturn({
+        where: { id: flagId, status: "OPEN" },
+        data: { status, reviewedById: adminId, reviewedAt: now, reviewNote: reason },
+      });
+      return flag ?? null;
+    },
     async chargeAttempt(key, now, windowMs, limit) {
       return (await reserveAttempt(key, now, windowMs, limit)) !== null;
     },
@@ -189,6 +219,7 @@ type MockState = {
   memberships: GroupMembership[];
   sessions: Session[];
   audit: AuditLog[];
+  safetyFlags: SafetyFlag[];
   rates: Map<string, { count: number; expiresAt: Date }>;
 };
 
@@ -292,6 +323,30 @@ function mockTransaction(state: MockState): AuthTransaction {
       state.audit.push({ ...data, id: randomUUID(), metadata: (data.metadata ?? null) as Prisma.JsonValue });
     },
     async recentAudit() { return recent(state.audit).slice(0, 50); },
+    async recordSafetyFlag({ userId, context, categories, contentLength, createdAt }) {
+      const cutoff = createdAt.getTime() - safetyWindow;
+      const attemptCount = 1 + (userId === null ? 0 : state.safetyFlags.filter((flag) =>
+        flag.userId === userId && flag.createdAt.getTime() > cutoff && flag.createdAt <= createdAt).length);
+      const flag: SafetyFlag = { id: randomUUID(), userId, context, categories, contentLength, createdAt,
+        attemptCount, escalated: attemptCount >= 3, status: "OPEN", reviewedById: null, reviewedAt: null, reviewNote: null };
+      state.safetyFlags.push(flag);
+      return flag;
+    },
+    async listSafetyFlags(status) {
+      return recent(state.safetyFlags.filter((flag) => !status || flag.status === status)).map((flag) => {
+        const user = state.users.find(({ id }) => id === flag.userId);
+        return { ...flag, user: user ? { nickname: user.nickname, avatarPreset: user.avatarPreset } : null };
+      });
+    },
+    async countOpenSafetyFlags(escalated) {
+      return state.safetyFlags.filter((flag) => flag.status === "OPEN" &&
+        (escalated === undefined || flag.escalated === escalated)).length;
+    },
+    async reviewSafetyFlag({ flagId, adminId, status, reason, now }) {
+      const flag = state.safetyFlags.find(({ id, status }) => id === flagId && status === "OPEN");
+      if (!flag) return null;
+      return Object.assign(flag, { status, reviewedById: adminId, reviewedAt: now, reviewNote: reason });
+    },
     async chargeAttempt(key, now, windowMs, limit) {
       return reserveAttempt(key, now, windowMs, limit) !== null;
     },
@@ -311,7 +366,7 @@ export class MockAuthRepository implements AuthRepository {
   constructor(seed: Promise<Pick<Awaited<ReturnType<typeof demoData>>, "users" | "inviteCode"> &
     Partial<Awaited<ReturnType<typeof demoData>>>> = demoData()) {
     this.state = seed.then(({ users, inviteCode, group, memberships, settings }) => ({
-      users, profiles: [], invites: [inviteCode], sessions: [], audit: [], rates: new Map(),
+      users, profiles: [], invites: [inviteCode], sessions: [], audit: [], safetyFlags: [], rates: new Map(),
       groups: group ? [group] : [], memberships: memberships ?? [],
       settings: settings ?? { ...defaultSettings, id: "default", updatedAt: new Date(), updatedById: null },
     }));

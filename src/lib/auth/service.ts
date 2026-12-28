@@ -2,6 +2,8 @@ import { createHmac } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { AppSettings, AuditLog, Group, InviteCode, Profile, Session, User } from "@prisma/client";
 import { interestPresets, languageLevels, languages, timeZones, type OwnProfile, type ProfileSettings } from "../profile";
+import { checkSafety, safetyCheckContexts, safetyFlagStatuses, safetyReviewReasons, safetyReviewStatuses,
+  type SafetyCategory, type SafetyFlagEntry } from "../safety-filter";
 import { digest, hashPassword, randomCredential, verifyPassword } from "./credentials";
 import { avatars, type AdminAction, type AdminGroup, type AdminInvite, type AdminOverview, type AdminSettings, type AdminSettingsSnapshot,
   type PublicSettings, type SafeUser } from "./public";
@@ -19,6 +21,12 @@ const dummyHash = "$2b$12$KvAGYBfoMvQkhN7qcLzcqeuV9HWRj2HYGXZIJetlaQYTh5gsg39hy"
 export class AuthError extends Error {
   constructor(readonly status: number, readonly code: string) {
     super(code);
+  }
+}
+
+export class SafetyBlockedError extends AuthError {
+  constructor(readonly categories: SafetyCategory[], readonly escalated: boolean) {
+    super(422, "SAFETY_BLOCKED");
   }
 }
 
@@ -204,11 +212,11 @@ export class AuthService {
     });
   }
 
-  private async rateLimit(action: string, ip: string, identifier: string, limit: number) {
+  private async rateLimit(action: string, ip: string, identifier: string, limit: number, ipLimit = limit * 4) {
     const now = this.clock();
     await this.repository.pruneExpiredAttempts(now);
     const allowed = await this.repository.transaction(async (tx) => {
-      const ipAllowed = await tx.chargeAttempt(rateKey(action, `ip:${ip}`), now, 15 * 60_000, limit * 4);
+      const ipAllowed = await tx.chargeAttempt(rateKey(action, `ip:${ip}`), now, 15 * 60_000, ipLimit);
       return ipAllowed && await tx.chargeAttempt(rateKey(action, `id:${identifier}`), now, 15 * 60_000, limit);
     }, "committed");
     if (!allowed) fail(429, "RATE_LIMITED");
@@ -217,33 +225,48 @@ export class AuthService {
   async signup(body: Record<string, unknown>, ip: string) {
     const settings = await this.repository.transaction((tx) => tx.readSettings(), "snapshot");
     if (settings.signupsPaused) fail(403, "SIGNUPS_PAUSED");
-    const nickname = nicknameOf(body.nickname);
+    const rawNickname = text(body.nickname, 64);
     const avatarPreset = text(body.avatarPreset, 16);
     if (!Object.hasOwn(avatars, avatarPreset)) fail(400, "INVALID_AVATAR");
     const password = newPassword(body.password);
     const inviteHash = digest(text(body.inviteCode, 256).trim());
-    await this.rateLimit("signup", ip, nickname, settings.signupRateLimit);
-    const checkInvite = async (tx: AuthTransaction, now: Date) => {
+    await this.rateLimit("signup", ip, rawNickname.trim().toLowerCase(), settings.signupRateLimit);
+    const signupInput = async (tx: AuthTransaction, now: Date) => {
+      const current = await tx.readSettings();
+      if (current.signupsPaused) fail(403, "SIGNUPS_PAUSED");
       const invite = await tx.inviteByHash(inviteHash);
       if (!invite || invite.revokedAt || invite.expiresAt <= now || invite.usedCount >= invite.maxUses) {
         fail(400, "INVALID_INVITE");
       }
+      const safety = checkSafety(rawNickname, current.blockedKeywords);
+      if (!safety.allowed) {
+        const { escalated } = await tx.recordSafetyFlag({ userId: null, context: "signup_nickname",
+          categories: safety.categories, contentLength: rawNickname.length, createdAt: now });
+        return { blocked: { categories: safety.categories, escalated } } as const;
+      }
+      const nickname = nicknameOf(rawNickname);
       const existing = await tx.userByNickname(nickname);
       if (existing) {
         if (existing.status === "PENDING" || existing.status === "REJECTED") checkStatus(existing);
         fail(409, "NICKNAME_UNAVAILABLE");
       }
-      return invite;
+      return { invite, nickname } as const;
     };
-    await this.repository.transaction((tx) => checkInvite(tx, this.clock()), "snapshot");
+    const preflight = await this.repository.transaction((tx) => signupInput(tx, this.clock()), "snapshot");
+    if (preflight.blocked) throw new SafetyBlockedError(preflight.blocked.categories, preflight.blocked.escalated);
     const passwordHash = await hashPassword(password);
-    return this.repository.transaction(async (tx) => {
-      if ((await tx.readSettings()).signupsPaused) fail(403, "SIGNUPS_PAUSED");
-      const invite = await checkInvite(tx, this.clock());
+    const result = await this.repository.transaction(async (tx) => {
+      const input = await signupInput(tx, this.clock());
+      if (input.blocked) return { blocked: input.blocked };
+      const { invite, nickname } = input;
       const user = await tx.addUser({ nickname, avatarPreset, passwordHash, inviteCodeId: invite.id });
       await tx.consumeInvite(invite.id);
       return { status: user.status };
     });
+    if (result.blocked) {
+      throw new SafetyBlockedError(result.blocked.categories, result.blocked.escalated);
+    }
+    return { status: result.status };
   }
 
   async login(body: Record<string, unknown>, ip: string, previousToken?: string) {
@@ -397,7 +420,69 @@ export class AuthService {
         invitedGroupName: member.inviteCode?.groupName ?? null,
       })),
       audit: (await tx.recentAudit()).map(safeAudit),
+      safety: await this.safetyCounts(tx),
     }));
+  }
+
+  async safetyCheck(token: string | undefined, body: Record<string, unknown>, ip: string) {
+    const { user: checked } = await this.repository.transaction(
+      (tx) => requireApprovedUser(tx, token, this.clock()), "snapshot");
+    if (typeof body.text !== "string" || !body.text.trim() || body.text.length > 2_000 ||
+        (body.dryRun !== undefined && typeof body.dryRun !== "boolean")) fail(400, "INVALID_INPUT");
+    const content = body.text;
+    const context = body.context === undefined ? "safety_check" : oneOf(safetyCheckContexts, body.context);
+    const dryRun = body.dryRun === true;
+    if (dryRun && checked.role !== "ADMIN") fail(403, "FORBIDDEN");
+    await this.rateLimit("safety_check", ip, checked.id, 30, 100);
+
+    const { safety, escalated, session, role, now } = await this.repository.transaction(async (tx) => {
+      await requireApprovedUser(tx, token, this.clock());
+      if (!dryRun) await tx.lockUser(checked.id);
+      const now = this.clock();
+      const { user, session } = await requireApprovedUser(tx, token, now);
+      if (dryRun && user.role !== "ADMIN") fail(403, "FORBIDDEN");
+      const safety = checkSafety(content, (await tx.readSettings()).blockedKeywords);
+      const escalated = !safety.allowed && !dryRun && (await tx.recordSafetyFlag({
+        userId: user.id, context, categories: safety.categories, contentLength: content.length, createdAt: now,
+      })).escalated;
+      return { safety, escalated, session, role: user.role, now };
+    }, dryRun ? "snapshot" : undefined);
+    if (role === "MEMBER") await this.touch(session, now);
+    if (dryRun && !safety.allowed) return { ok: true, allowed: false, categories: safety.categories };
+    if (!safety.allowed) throw new SafetyBlockedError(safety.categories, escalated);
+    return { ok: true, allowed: true };
+  }
+
+  private async safetyCounts(tx: AuthTransaction) {
+    return { openCount: await tx.countOpenSafetyFlags(), escalatedCount: await tx.countOpenSafetyFlags(true) };
+  }
+
+  async safetyFlags(token: string | undefined, filter?: string) {
+    return this.adminTransaction(token, async (tx) => {
+      const status = filter === undefined ? undefined : oneOf(safetyFlagStatuses, filter);
+      const flags: SafetyFlagEntry[] = (await tx.listSafetyFlags(status)).map((flag) => ({
+        id: flag.id, context: flag.context as SafetyFlagEntry["context"],
+        categories: flag.categories as SafetyCategory[], contentLength: flag.contentLength,
+        attemptCount: flag.attemptCount, escalated: flag.escalated, status: flag.status,
+        createdAt: flag.createdAt.toISOString(), reviewedAt: flag.reviewedAt?.toISOString() ?? null,
+        reviewNote: flag.reviewNote as SafetyFlagEntry["reviewNote"], user: flag.user,
+      }));
+      return { flags, ...await this.safetyCounts(tx) };
+    });
+  }
+
+  async reviewSafetyFlag(token: string | undefined, flagId: string, body: Record<string, unknown>) {
+    return this.adminTransaction(token, async (tx, admin, now) => {
+      const status = oneOf(safetyReviewStatuses, body.status);
+      const reason = body.reason === undefined ? null : oneOf(safetyReviewReasons, body.reason);
+      const flag = await tx.reviewSafetyFlag({ flagId, adminId: admin.id, status, reason, now });
+      if (!flag) fail(404, "SAFETY_FLAG_NOT_OPEN");
+      await tx.addAudit({
+        actorId: admin.id, targetUserId: flag.userId ?? admin.id, action: "SAFETY_FLAG_REVIEWED",
+        reason: reason ?? "SAFETY_REVIEW", metadata: { flagId: flag.id, status }, createdAt: now,
+      });
+      return { ok: true };
+    }, true);
   }
 
   async publicSettings() {
