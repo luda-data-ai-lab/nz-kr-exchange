@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { avatars } from "../lib/auth/public";
 import type { ExchangeAuthor, ExchangeGroup, ExchangePage } from "../lib/exchange";
 import { formatZonedTime, timeZones } from "../lib/profile";
@@ -110,10 +110,11 @@ export function ExchangeByline({ author, timestamp }: { author: ExchangeAuthor; 
   </div>;
 }
 
-export function ExchangeField({ name, label, maxLength, multiline = false }: {
-  name: string; label: string; maxLength: number; multiline?: boolean;
+export function ExchangeField({ name, label, maxLength, multiline = false, value, change }: {
+  name: string; label: string; maxLength: number; multiline?: boolean; value?: string; change?: (value: string) => void;
 }) {
-  const props = { name, maxLength, required: true, className: field };
+  const props = { name, maxLength, required: true, className: field, value,
+    onChange: change && ((event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => change(event.currentTarget.value)) };
   return <label className="block font-semibold">{label}
     {multiline ? <textarea {...props} rows={3} /> : <input {...props} type="text" />}
   </label>;

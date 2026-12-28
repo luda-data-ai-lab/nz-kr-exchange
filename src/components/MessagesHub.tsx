@@ -1,23 +1,40 @@
 "use client";
 
+import { useState } from "react";
 import { exchangeLengths, type ExchangeThread, type MessagesView } from "../lib/exchange";
 import { ExchangeByline, ExchangeField, ExchangeForm, ExchangeLayout, ExchangePagination,
   exchangeButton, exchangeCard, useExchange } from "./ExchangeControls";
 import { useLocale } from "./LocaleProvider";
 
 const endpoint = "/api/messages";
+const emptyDraft = { title: "", body: "" };
 
 export function MessagesHub() {
   const { messages: { exchange: t } } = useLocale();
   const state = useExchange<MessagesView>(endpoint, "threadId");
   const view = state.view;
+  const groupId = view?.groupId;
   const conversation = view?.conversation;
+  const [draft, setDraft] = useState<(typeof emptyDraft & { groupId: string })>();
+  const newThread = draft?.groupId === groupId && draft ? draft : emptyDraft;
   const posted = ({ thread }: { thread: ExchangeThread }) => state.saved(thread.id);
 
+  function editDraft(field: keyof typeof emptyDraft, value: string) {
+    if (!groupId) return;
+    setDraft((current) => ({ ...(current?.groupId === groupId ? current : emptyDraft), groupId, [field]: value }));
+  }
+
+  function threadCreated(result: { thread: ExchangeThread }) {
+    setDraft((current) => current === draft ? undefined : current);
+    posted(result);
+  }
+
   return <ExchangeLayout title={t.messages} description={t.messageDescription} state={state}>
-    {view?.groupId && <ExchangeForm endpoint={endpoint} fields={{ groupId: view.groupId }} submit={t.newThread} saved={posted}>
-      <ExchangeField name="title" label={t.titleField} maxLength={exchangeLengths.title} />
-      <ExchangeField name="body" label={t.bodyField} maxLength={exchangeLengths.body} multiline />
+    {groupId && <ExchangeForm endpoint={endpoint} fields={{ groupId }} submit={t.newThread} saved={threadCreated}>
+      <ExchangeField name="title" label={t.titleField} maxLength={exchangeLengths.title} value={newThread.title}
+        change={(value) => editDraft("title", value)} />
+      <ExchangeField name="body" label={t.bodyField} maxLength={exchangeLengths.body} multiline value={newThread.body}
+        change={(value) => editDraft("body", value)} />
     </ExchangeForm>}
     {view && <section className="space-y-3">
       <h2 className="text-xl font-bold">{t.threads}</h2>
