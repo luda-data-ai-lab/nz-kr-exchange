@@ -10,7 +10,7 @@ CREATE TEMP TABLE approved_flags (id text PRIMARY KEY) ON COMMIT DROP;
 WITH purged AS (
     DELETE FROM public."SafetyFlag" AS f USING approved_flags AS approved
     WHERE f.id = approved.id AND f.status IN ('REVIEWED', 'DISMISSED')
-      AND f."reviewedAt" < CURRENT_TIMESTAMP - INTERVAL '180 days'
+      AND f."reviewedAt" < (NOW() AT TIME ZONE 'UTC') - INTERVAL '180 days'
     RETURNING 1
 )
 INSERT INTO public."AuditLog" (id, "actorId", action, "targetUserId", reason, metadata)
@@ -31,7 +31,7 @@ WITH purged AS (
     SET "evidenceAudio" = NULL, "evidenceAudioMime" = NULL
     FROM approved_reports AS approved
     WHERE r.id = approved.id AND r.status IN ('REVIEWED', 'DISMISSED')
-      AND r."reviewedAt" < CURRENT_TIMESTAMP - INTERVAL '365 days'
+      AND r."reviewedAt" < (NOW() AT TIME ZONE 'UTC') - INTERVAL '365 days'
       AND r."evidenceAudio" IS NOT NULL
     RETURNING 1
 )
