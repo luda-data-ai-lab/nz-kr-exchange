@@ -135,6 +135,36 @@ live("PostgreSQL 17 authentication concurrency (disposable seeded DB)", () => {
     expect(safetyAudit).toHaveLength(1);
     expect(safetyAudit[0].metadata).toEqual({ flagId: flags[2].id, status: "REVIEWED" });
     expect(JSON.stringify({ safetyAudit, flags, queue })).not.toContain(blockedText);
+
+    const learningPath = "/api/learning";
+    const adminLearningPath = "/api/admin/learning";
+    const seeded = await (await call(learningPath, { cookie: memberCookie })).json();
+    expect(seeded).toMatchObject({ limit: 50, topics: expect.any(Array), phrases: expect.any(Array), quizzes: expect.any(Array) });
+    expect(seeded.quizzes.length).toBeGreaterThan(0);
+    expect(Object.keys(seeded.quizzes[0]).sort()).toEqual(["choices", "id", "promptEn", "promptKo"]);
+    expect((await call(adminLearningPath, { cookie: memberCookie })).status).toBe(403);
+    const editing = await (await call(adminLearningPath, { cookie: adminCookie })).json();
+    const quiz = editing.quizzes[0];
+    const attempt = { questionId: quiz.id, selectedIndex: quiz.correctIndex };
+    expect(await (await call(learningPath + "/quiz/grade", { cookie: memberCookie, body: attempt })).json())
+      .toMatchObject({ correct: true, correctIndex: quiz.correctIndex });
+    const quizPath = adminLearningPath + "/quizzes";
+    expect((await call(quizPath, { cookie: adminCookie, body: { ...quiz, explanationEn: blockedText } })).status).toBe(422);
+    expect(await db.safetyFlag.count({ where: { context: "learning_quiz" } })).toBe(1);
+    expect((await call(quizPath, { cookie: adminCookie, body: { id: quiz.id, active: false } })).status).toBe(200);
+    expect((await call(learningPath + "/quiz/grade", { cookie: memberCookie, body: attempt })).status).toBe(404);
+    expect((await call(quizPath, { cookie: adminCookie, body: { id: quiz.id, active: true } })).status).toBe(200);
+    const quizAudits = await db.auditLog.findMany({ where: { action: "QUIZ_QUESTION_SAVED" } });
+    expect(quizAudits.map(({ metadata }) => metadata)).toEqual(expect.arrayContaining([
+      { learningId: quiz.id, active: false }, { learningId: quiz.id, active: true },
+    ]));
+    expect(quizAudits).toHaveLength(2);
+    for (const data of [{ choices: ["only one"] }, { choices: ["a", "b", "c", "d", "e"] }, { correctIndex: -1 }, { correctIndex: 3 }]) {
+      await expect(db.quizQuestion.update({ where: { id: quiz.id }, data })).rejects.toThrow();
+    }
+    await expect(db.topicCard.update({ where: { id: seeded.topics[0].id }, data: { cadence: "MONTHLY" } })).rejects.toThrow();
+    await expect(db.phraseCard.update({ where: { id: seeded.phrases[0].id }, data: { category: "SPORT" } })).rejects.toThrow();
+
     const groupResponse = await call("/api/admin/groups", { cookie: adminCookie, body: { name: `Live ${suffix}` } });
     expect(groupResponse.status).toBe(201);
     const { group } = await groupResponse.json();

@@ -42,5 +42,25 @@ export async function demoData() {
       id: `group-${id}`, groupId: group.id, userId: id, assignedById: "demo-0", createdAt: now,
     }));
   const settings = { ...defaultSettings, id: "default", updatedById: null, updatedAt: now };
-  return { inviteCode, users, group, memberships, settings };
+  const withMetadata = <T>(content: T, sortOrder: number) => ({
+    ...content, active: true, sortOrder, updatedById: "demo-0", createdAt: now, updatedAt: now,
+  });
+  const learning = {
+    topics: [
+      { id: "topic-ko-nz-food", cadence: "DAILY", titleKo: "좋아하는 간식", titleEn: "Favourite snacks", questionKo: "어떤 간식을 좋아하나요?", questionEn: "What snack do you like?", starterKo: "저는 ___을/를 좋아해요.", starterEn: "I like ___." },
+      { id: "topic-ko-nz-weather", cadence: "DAILY", titleKo: "비 오는 날", titleEn: "A rainy day", questionKo: "비 오는 날에 무엇을 하고 싶나요?", questionEn: "What do you like doing on a rainy day?", starterKo: "비 오는 날에는 ___을/를 하고 싶어요.", starterEn: "On a rainy day, I like to ___." },
+      { id: "topic-ko-nz-culture", cadence: "WEEKLY", titleKo: "함께 즐기는 놀이", titleEn: "Games we can play together", questionKo: "친구에게 어떤 놀이를 소개하고 싶나요?", questionEn: "What game would you like to share with a friend?", starterKo: "제가 소개하고 싶은 놀이는 ___이에요.", starterEn: "I'd like to share a game called ___." },
+      { id: "topic-ko-nz-nature", cadence: "WEEKLY", titleKo: "자연 속 동물", titleEn: "Animals in nature", questionKo: "뉴질랜드나 한국에서 볼 수 있는 동물 중 무엇이 궁금한가요?", questionEn: "Which animal from Aotearoa New Zealand or Korea would you like to learn about?", starterKo: "저는 ___이/가 궁금해요.", starterEn: "I'd like to learn about ___." },
+    ].map(withMetadata),
+    phrases: [
+      { id: "phrase-hello", category: "GREETING", phraseKo: "안녕하세요", phraseEn: "Hello", pronunciationKo: "an-nyeong-ha-se-yo", pronunciationEn: "헬로", exampleKo: "안녕하세요! 만나서 반가워요.", exampleEn: "Hello! Nice to meet you." },
+      { id: "phrase-repeat", category: "SCHOOL", phraseKo: "다시 말해 주세요", phraseEn: "Please say that again", pronunciationKo: "da-si mal-hae ju-se-yo", pronunciationEn: "플리즈 세이 댓 어겐", exampleKo: "천천히 다시 말해 주세요.", exampleEn: "Please say that again slowly." },
+      { id: "phrase-great", category: "ENCOURAGEMENT", phraseKo: "잘했어요", phraseEn: "Well done", pronunciationKo: "jal-hae-sseo-yo", pronunciationEn: "웰 던", exampleKo: "발음 연습을 잘했어요!", exampleEn: "Well done with your pronunciation practice!" },
+    ].map(withMetadata),
+    quizzes: [
+      { id: "quiz-thanks", promptKo: "‘고마워요’와 같은 뜻의 표현은 무엇인가요?", promptEn: "Which phrase means ‘고마워요’?", choices: ["Good morning","Thank you","See you later"], correctIndex: 1, explanationKo: "‘고마워요’는 도움이나 친절에 감사를 전할 때 쓰는 말이에요.", explanationEn: "‘고마워요’ is a polite way to thank someone for help or kindness." },
+      { id: "quiz-kiwi", promptKo: "새를 뜻하는 영어 단어는 무엇인가요?", promptEn: "Which English word means ‘새’?", choices: ["Fish","Tree","Bird"], correctIndex: 2, explanationKo: "‘Bird’는 ‘새’라는 뜻이에요. 키위는 뉴질랜드에 사는 새예요.", explanationEn: "‘Bird’ means ‘새’. The kiwi is a bird from Aotearoa New Zealand." },
+    ].map(withMetadata),
+  };
+  return { inviteCode, users, group, memberships, settings, learning };
 }
