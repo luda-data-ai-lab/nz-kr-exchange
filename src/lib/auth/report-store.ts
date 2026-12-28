@@ -8,7 +8,8 @@ type BlockRow = UserBlock & { blocked: Pick<User, "nickname" | "avatarPreset"> }
 type ReportRow = SafetyReport & { member: ReportEntry["member"] };
 export type NewReport = Pick<SafetyReport, "kind" | "targetType" | "targetId" | "reporterId" | "reportedUserId" |
   "groupId" | "reason" | "createdAt"> & { evidence: ReportEvidence };
-type ReportKey = Pick<SafetyReport, "kind" | "targetType" | "targetId" | "reporterId">;
+type ReportKey = Pick<SafetyReport, "kind" | "targetType" | "targetId" | "reporterId" | "reason"> &
+  { content: Pick<ReportEvidence["content"], "type" | "id"> };
 type ReportReview = { id: string; adminId: string; status: SafetyReviewStatus; reason: SafetyReviewReason | null; now: Date };
 
 export type ReportData = { blocks: UserBlock[]; reports: SafetyReport[] };
@@ -19,7 +20,7 @@ export interface ReportStore {
   findBlock(blockerId: string, blockedId: string): Promise<UserBlock | null>;
   addBlock(data: Omit<UserBlock, "id">): Promise<UserBlock>;
   removeBlock(id: string, blockerId: string): Promise<UserBlock | null>;
-  hasOpenReport(key: ReportKey): Promise<boolean>;
+  findOpenReport(key: ReportKey): Promise<SafetyReport | null>;
   addReport(data: NewReport): Promise<SafetyReport>;
   list(filter: ReportFilter, offset: number, limit: number): Promise<ReportRow[]>;
   count(filter: ReportFilter): Promise<number>;
@@ -57,9 +58,12 @@ export function prismaReports(db: Prisma.TransactionClient): ReportStore {
       if (block) await db.userBlock.delete({ where: { id } });
       return block;
     },
-    async hasOpenReport(key) {
-      return await db.safetyReport.count({ where: { ...key, status: "OPEN" } }) > 0;
-    },
+    findOpenReport: ({ content, ...key }) => db.safetyReport.findFirst({
+      where: { ...key, status: "OPEN", AND: [
+        { evidence: { path: ["content", "type"], equals: content.type } },
+        { evidence: { path: ["content", "id"], equals: content.id } },
+      ] },
+    }),
     addReport: (data) => db.safetyReport.create({ data }),
     async list(filter, offset, limit) {
       const rows = await db.safetyReport.findMany({
@@ -110,9 +114,12 @@ export function mockReports(state: { safety: ReportData; users: User[] }): Repor
       const index = data.blocks.findIndex((row) => row.id === id && row.blockerId === blockerId);
       return index === -1 ? null : data.blocks.splice(index, 1)[0];
     },
-    async hasOpenReport(key) {
-      return data.reports.some((row) => row.status === "OPEN" && row.kind === key.kind &&
-        row.targetType === key.targetType && row.targetId === key.targetId && row.reporterId === key.reporterId);
+    async findOpenReport({ content, ...key }) {
+      return data.reports.find((row) => {
+        const saved = (row.evidence as unknown as ReportEvidence).content;
+        return row.status === "OPEN" && saved.type === content.type && saved.id === content.id &&
+          (Object.keys(key) as (keyof typeof key)[]).every((field) => row[field] === key[field]);
+      }) ?? null;
     },
     async addReport(report) {
       const row: SafetyReport = { ...report, id: randomUUID(), evidence: report.evidence as unknown as Prisma.JsonValue,

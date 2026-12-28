@@ -681,10 +681,10 @@ export class AuthService {
       const { authorId, groupId, evidence } = await this.reportedContent(tx, user, input);
       const member = input.scope === "MEMBER";
       const key = { kind: "REPORT", targetType: member ? "MEMBER" : input.targetType,
-        targetId: member ? authorId : input.targetId, reporterId: user.id };
-      if (!await tx.reports.hasOpenReport(key)) {
+        targetId: member ? authorId : input.targetId, reporterId: user.id, reason: input.reason };
+      if (!await tx.reports.findOpenReport({ ...key, content: evidence.content })) {
         const report = await tx.reports.addReport({ ...key, reportedUserId: authorId, groupId,
-          reason: input.reason, evidence, createdAt: now });
+          evidence, createdAt: now });
         await tx.addAudit({ actorId: user.id, targetUserId: authorId, action: "REPORT_SUBMITTED",
           reason: "USER_REQUEST", metadata: { reportId: report.id, groupId }, createdAt: now });
       }
@@ -699,8 +699,9 @@ export class AuthService {
       const { authorId, groupId, evidence } = await this.reportedContent(tx, user, input);
       if (!await tx.reports.findBlock(user.id, authorId)) {
         const block = await tx.reports.addBlock({ blockerId: user.id, blockedId: authorId, createdAt: now });
-        const alert = await tx.reports.addReport({ kind: "BLOCK", targetType: "MEMBER", targetId: authorId,
-          reporterId: user.id, reportedUserId: authorId, groupId, reason: null, evidence, createdAt: now });
+        const key = { kind: "BLOCK", targetType: "MEMBER", targetId: authorId, reporterId: user.id, reason: null };
+        const alert = await tx.reports.findOpenReport({ ...key, content: evidence.content }) ??
+          await tx.reports.addReport({ ...key, reportedUserId: authorId, groupId, evidence, createdAt: now });
         await tx.addAudit({ actorId: user.id, targetUserId: authorId, action: "USER_BLOCKED",
           reason: "USER_REQUEST", metadata: { blockId: block.id, reportId: alert.id, groupId }, createdAt: now });
       }

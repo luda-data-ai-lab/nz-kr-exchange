@@ -13,6 +13,7 @@ import { digest, randomCredential } from "./credentials";
 import { demoData } from "./demo";
 import { MockAuthRepository } from "./repository";
 import { AuthService } from "./service";
+import type { ReportEntry } from "../reports";
 
 vi.mock("./service", async (importOriginal) => ({
   ...await importOriginal<typeof import("./service")>(),
@@ -182,6 +183,40 @@ it("restricts the queue to an MFA administrator, audits handling once and suspen
   expect((await reports("?filter=all")).reports[0].member.status).toBe("SUSPENDED");
   expect((await audit()).map(({ action }) => action)).toEqual(expect.arrayContaining(
     ["SAFETY_REPORT_REVIEWED", "SUSPEND", "SAFETY_REPORTS_VIEWED"]));
+});
+
+it("keeps follow-up evidence for another post or reason while a report is open", async () => {
+  const member = { ...flagged, scope: "MEMBER" };
+  for (const body of [member, member, { ...member, targetType: "THREAD", targetId: "demo-thread" },
+    { ...member, reason: "OTHER" }, flagged, flagged, { ...flagged, reason: "OTHER" }]) {
+    expect((await report(request("/api/reports", "liam", body))).status).toBe(201);
+  }
+  const page = await reports();
+  expect(page.reports.map((row: ReportEntry) => `${row.targetType} ${row.evidence.content.id} ${row.reason}`).sort())
+    .toEqual(["MEMBER demo-message BULLYING", "MEMBER demo-message OTHER", "MEMBER demo-thread BULLYING",
+      "MESSAGE demo-message BULLYING", "MESSAGE demo-message OTHER"]);
+  expect((await audit()).filter(({ action }) => action === "REPORT_SUBMITTED")).toHaveLength(5);
+});
+
+it("adds no second open block alert for the same post when a member blocks again", async () => {
+  const cycle = async (body: object) => {
+    expect((await block(request("/api/blocks", "jina", body))).status).toBe(201);
+    const [{ id }] = (await (await readBlocks(request("/api/blocks", "jina"))).json()).items;
+    expect((await unblock(request(`/api/blocks/${id}/remove`, "jina", {}), params({ id }))).status).toBe(200);
+  };
+  await cycle(message);
+  await cycle(message);
+  expect((await reports()).total).toBe(1);
+  await cycle({ targetType: "THREAD", targetId: "demo-thread" });
+  expect((await reports()).total).toBe(2);
+  expect((await audit()).filter(({ action }) => action === "USER_BLOCKED")).toHaveLength(3);
+  expect((await audit()).filter(({ action }) => action === "USER_UNBLOCKED")).toHaveLength(3);
+
+  for (const { id } of (await reports()).reports) {
+    await reviewReport(request(`${queue}/${id}`, "admin", { status: "REVIEWED" }), params({ id }));
+  }
+  await cycle(message);
+  expect((await reports()).total).toBe(1);
 });
 
 it("rate-limits reports per account", async () => {

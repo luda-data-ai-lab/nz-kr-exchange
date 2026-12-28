@@ -67,8 +67,8 @@ The server checks titles, messages, diary entries and all note fields for links,
 ## Report and block
 
 - On **Messages** and **Diary**, every thread, reply, diary entry and note from another member has **Report** and **Block** buttons. Your own posts do not. There are no member profile pages, so reporting or blocking a member also starts from one of their posts.
-- **Report**: choose **This post** or **This member**, pick a reason and select **Send report**. A copy of the post at that moment is saved for administrators. Only one unhandled report is kept per target. Reporting does not hide anything and does not tell the other member.
-- **Block**: select **Block**, then **Block this member**. You immediately stop seeing each other's threads, replies, diary entries and notes, and cannot reply to them. A thread or diary entry started by the blocked member is hidden together with everyone's replies in it. An administrator is notified. If you also want to report, **send the report first**.
+- **Report**: choose **This post** or **This member**, pick a reason and select **Send report**. A copy of the post at that moment is saved for administrators. Sending the same post with the same reason again before it is handled is saved once; a different post or a different reason is saved separately. Reporting does not hide anything and does not tell the other member.
+- **Block**: select **Block**, then **Block this member**. You immediately stop seeing each other's threads, replies, diary entries and notes, and cannot reply to them. A thread or diary entry started by the blocked member is hidden together with everyone's replies in it. An administrator is notified. Blocking again from the same post adds no new alert while the earlier one is unhandled. If you also want to report, **send the report first**.
 - **Unblock**: open **Members you blocked** at the bottom of Messages or Diary and select **Unblock**. Content stays hidden if the other member also blocked you.
 - Per account in 15 minutes you can send 10 reports and make 20 block or unblock changes.
 
