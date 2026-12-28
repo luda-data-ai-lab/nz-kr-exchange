@@ -29,6 +29,7 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 - Open **Settings** (/admin/settings) to set the Korean and English service names, announcements and safety notices. Leave the help URL blank to hide the help link. **Pause new signups** stops new applications while leaving existing accounts and pending applications available. Turn it off and save to resume.
 - Login and signup rate limits are adjustable. Saving blocked keywords applies them to future signup nickname and safety checks; do not enter personal information. Voice clips are not available yet and file uploads remain off.
 - Open **Safety** (/admin/safety) to filter flags by status and see categories, context, attempted text length, date and attempt count, never the blocked text. The third and later blocks for a signed-in account within 24 hours are marked **Escalated**; anonymous signups are not grouped together. Select **Mark reviewed** or **Dismiss** and optionally choose a preset reason. Both actions are audited and neither changes the account's status.
+- The queue starts on **Open** with escalated flags first. Use **Escalated** for only those open flags, or **Previous** and **Next** to move between pages. The app labels the source as **Signup nickname** or **Safety check**; users cannot set that label.
 - Use **Safety filter tester** with fictional text to check the current rules without adding a flag.
 
 ## Change language or open a manual

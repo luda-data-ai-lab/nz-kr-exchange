@@ -1,9 +1,10 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { Prisma, type AppSettings, type AuditLog, type Group, type GroupMembership, type InviteCode, type Profile,
-  type SafetyFlag, type SafetyFlagStatus, type Session, type User } from "@prisma/client";
+  type SafetyFlag, type Session, type User } from "@prisma/client";
 import { getMode } from "../env";
-import type { SafetyCategory, SafetyContext, SafetyReviewReason, SafetyReviewStatus } from "../safety-filter";
+import { safetyFlagStatuses, type SafetyCategory, type SafetyContext, type SafetyFlagFilter,
+  type SafetyReviewReason, type SafetyReviewStatus } from "../safety-filter";
 import { createAuthDatabase } from "./database";
 import { demoData } from "./demo";
 import { defaultSettings, type AdminSettings } from "./public";
@@ -21,6 +22,18 @@ type NewSafetyFlag = Pick<SafetyFlag, "userId" | "contentLength" | "createdAt"> 
 type SafetyFlagRow = SafetyFlag & { user: Pick<User, "nickname" | "avatarPreset"> | null };
 type SafetyReview = { flagId: string; adminId: string; status: SafetyReviewStatus; reason: SafetyReviewReason | null; now: Date };
 const safetyWindow = 24 * 60 * 60_000;
+const safetyCriteria: Record<SafetyFlagFilter, Partial<Pick<SafetyFlag, "status" | "escalated">>> = {
+  open: { status: "OPEN" },
+  escalated: { status: "OPEN", escalated: true },
+  reviewed: { status: "REVIEWED" },
+  dismissed: { status: "DISMISSED" },
+  all: {},
+};
+
+function matchesSafetyFilter(flag: SafetyFlag, filter: SafetyFlagFilter) {
+  const { status, escalated } = safetyCriteria[filter];
+  return (status === undefined || flag.status === status) && (escalated === undefined || flag.escalated === escalated);
+}
 
 export interface AuthTransaction {
   userByNickname(nickname: string): Promise<User | null>;
@@ -52,8 +65,8 @@ export interface AuthTransaction {
   addAudit(audit: NewAudit): Promise<void>;
   recentAudit(): Promise<AuditLog[]>;
   recordSafetyFlag(data: NewSafetyFlag): Promise<SafetyFlag>;
-  listSafetyFlags(status?: SafetyFlagStatus): Promise<SafetyFlagRow[]>;
-  countOpenSafetyFlags(escalated?: boolean): Promise<number>;
+  listSafetyFlags(filter: SafetyFlagFilter, offset: number, limit: number): Promise<SafetyFlagRow[]>;
+  countSafetyFlags(filter: SafetyFlagFilter): Promise<number>;
   reviewSafetyFlag(data: SafetyReview): Promise<SafetyFlag | null>;
   chargeAttempt(key: string, now: Date, windowMs: number, limit: number): Promise<boolean>;
   reserveAttempt(key: string, now: Date, windowMs: number, limit: number): Promise<number | null>;
@@ -143,11 +156,12 @@ function prismaTransaction(db: Prisma.TransactionClient): AuthTransaction {
       return db.safetyFlag.create({ data: { userId, context, categories, contentLength, createdAt,
         attemptCount, escalated: attemptCount >= 3 } });
     },
-    listSafetyFlags: (status) => db.safetyFlag.findMany({
-      where: { status }, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    listSafetyFlags: (filter, offset, limit) => db.safetyFlag.findMany({
+      where: safetyCriteria[filter], skip: offset, take: limit,
+      orderBy: [{ status: "asc" }, { escalated: "desc" }, { createdAt: "desc" }, { id: "desc" }],
       include: { user: { select: { nickname: true, avatarPreset: true } } },
     }),
-    countOpenSafetyFlags: (escalated) => db.safetyFlag.count({ where: { status: "OPEN", escalated } }),
+    countSafetyFlags: (filter) => db.safetyFlag.count({ where: safetyCriteria[filter] }),
     async reviewSafetyFlag({ flagId, adminId, status, reason, now }) {
       const [flag] = await db.safetyFlag.updateManyAndReturn({
         where: { id: flagId, status: "OPEN" },
@@ -332,15 +346,18 @@ function mockTransaction(state: MockState): AuthTransaction {
       state.safetyFlags.push(flag);
       return flag;
     },
-    async listSafetyFlags(status) {
-      return recent(state.safetyFlags.filter((flag) => !status || flag.status === status)).map((flag) => {
+    async listSafetyFlags(filter, offset, limit) {
+      const flags = state.safetyFlags.filter((flag) => matchesSafetyFilter(flag, filter)).sort((a, b) =>
+        safetyFlagStatuses.indexOf(a.status) - safetyFlagStatuses.indexOf(b.status) ||
+        Number(b.escalated) - Number(a.escalated) || b.createdAt.getTime() - a.createdAt.getTime() ||
+        (a.id === b.id ? 0 : a.id < b.id ? 1 : -1));
+      return flags.slice(offset, offset + limit).map((flag) => {
         const user = state.users.find(({ id }) => id === flag.userId);
         return { ...flag, user: user ? { nickname: user.nickname, avatarPreset: user.avatarPreset } : null };
       });
     },
-    async countOpenSafetyFlags(escalated) {
-      return state.safetyFlags.filter((flag) => flag.status === "OPEN" &&
-        (escalated === undefined || flag.escalated === escalated)).length;
+    async countSafetyFlags(filter) {
+      return state.safetyFlags.filter((flag) => matchesSafetyFilter(flag, filter)).length;
     },
     async reviewSafetyFlag({ flagId, adminId, status, reason, now }) {
       const flag = state.safetyFlags.find(({ id, status }) => id === flagId && status === "OPEN");

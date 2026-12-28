@@ -2,8 +2,8 @@ import { createHmac } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { AppSettings, AuditLog, Group, InviteCode, Profile, Session, User } from "@prisma/client";
 import { interestPresets, languageLevels, languages, timeZones, type OwnProfile, type ProfileSettings } from "../profile";
-import { checkSafety, safetyCheckContexts, safetyFlagStatuses, safetyReviewReasons, safetyReviewStatuses,
-  type SafetyCategory, type SafetyFlagEntry } from "../safety-filter";
+import { checkSafety, safetyFlagFilters, safetyReviewReasons, safetyReviewStatuses,
+  type SafetyCategory, type SafetyFlagEntry, type SafetyFlagPage } from "../safety-filter";
 import { digest, hashPassword, randomCredential, verifyPassword } from "./credentials";
 import { avatars, type AdminAction, type AdminGroup, type AdminInvite, type AdminOverview, type AdminSettings, type AdminSettingsSnapshot,
   type PublicSettings, type SafeUser } from "./public";
@@ -430,7 +430,6 @@ export class AuthService {
     if (typeof body.text !== "string" || !body.text.trim() || body.text.length > 2_000 ||
         (body.dryRun !== undefined && typeof body.dryRun !== "boolean")) fail(400, "INVALID_INPUT");
     const content = body.text;
-    const context = body.context === undefined ? "safety_check" : oneOf(safetyCheckContexts, body.context);
     const dryRun = body.dryRun === true;
     if (dryRun && checked.role !== "ADMIN") fail(403, "FORBIDDEN");
     await this.rateLimit("safety_check", ip, checked.id, 30, 100);
@@ -443,7 +442,7 @@ export class AuthService {
       if (dryRun && user.role !== "ADMIN") fail(403, "FORBIDDEN");
       const safety = checkSafety(content, (await tx.readSettings()).blockedKeywords);
       const escalated = !safety.allowed && !dryRun && (await tx.recordSafetyFlag({
-        userId: user.id, context, categories: safety.categories, contentLength: content.length, createdAt: now,
+        userId: user.id, context: "safety_check", categories: safety.categories, contentLength: content.length, createdAt: now,
       })).escalated;
       return { safety, escalated, session, role: user.role, now };
     }, dryRun ? "snapshot" : undefined);
@@ -454,20 +453,28 @@ export class AuthService {
   }
 
   private async safetyCounts(tx: AuthTransaction) {
-    return { openCount: await tx.countOpenSafetyFlags(), escalatedCount: await tx.countOpenSafetyFlags(true) };
+    return { openCount: await tx.countSafetyFlags("open"), escalatedCount: await tx.countSafetyFlags("escalated") };
   }
 
-  async safetyFlags(token: string | undefined, filter?: string) {
+  async safetyFlags(token: string | undefined, params = new URLSearchParams()): Promise<SafetyFlagPage> {
     return this.adminTransaction(token, async (tx) => {
-      const status = filter === undefined ? undefined : oneOf(safetyFlagStatuses, filter);
-      const flags: SafetyFlagEntry[] = (await tx.listSafetyFlags(status)).map((flag) => ({
+      const filter = oneOf(safetyFlagFilters, params.get("filter") ?? "open");
+      const rawLimit = params.get("limit") ?? "20";
+      const rawOffset = params.get("offset") ?? "0";
+      if (!/^\d+$/.test(rawLimit) || !/^\d+$/.test(rawOffset)) fail(400, "INVALID_INPUT");
+      const limit = Math.min(boundedInt(Number(rawLimit), 1, Number.MAX_SAFE_INTEGER), 50);
+      const offset = boundedInt(Number(rawOffset), 0, 2_147_483_647);
+      const flags: SafetyFlagEntry[] = (await tx.listSafetyFlags(filter, offset, limit)).map((flag) => ({
         id: flag.id, context: flag.context as SafetyFlagEntry["context"],
         categories: flag.categories as SafetyCategory[], contentLength: flag.contentLength,
         attemptCount: flag.attemptCount, escalated: flag.escalated, status: flag.status,
         createdAt: flag.createdAt.toISOString(), reviewedAt: flag.reviewedAt?.toISOString() ?? null,
         reviewNote: flag.reviewNote as SafetyFlagEntry["reviewNote"], user: flag.user,
       }));
-      return { flags, ...await this.safetyCounts(tx) };
+      const counts = await this.safetyCounts(tx);
+      const total = filter === "open" ? counts.openCount :
+        filter === "escalated" ? counts.escalatedCount : await tx.countSafetyFlags(filter);
+      return { flags, filter, limit, offset, total, hasMore: offset + flags.length < total, ...counts };
     });
   }
 

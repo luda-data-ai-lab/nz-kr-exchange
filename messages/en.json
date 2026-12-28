@@ -77,6 +77,11 @@
     "escalatedCount": "Escalated open flags",
     "queue": "Flag queue",
     "statusFilter": "Filter by status",
+    "pagination": "Safety queue pages",
+    "page": "Page",
+    "previous": "Previous",
+    "next": "Next",
+    "filters": { "open": "Open", "escalated": "Escalated", "reviewed": "Reviewed", "dismissed": "Dismissed", "all": "All" },
     "empty": "No flags match this filter.",
     "anonymous": "Anonymous signup",
     "escalated": "Escalated",
@@ -95,7 +100,6 @@
     "testBlocked": "Blocked",
     "auditReviewed": "Safety flag reviewed",
     "statuses": {
-      "ALL": "All",
       "OPEN": "Open",
       "REVIEWED": "Reviewed",
       "DISMISSED": "Dismissed"

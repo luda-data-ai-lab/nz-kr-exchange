@@ -91,21 +91,34 @@ live("PostgreSQL 17 authentication concurrency (disposable seeded DB)", () => {
     const safetyPath = "/api/safety/check";
     const flagsPath = "/api/admin/safety/flags";
     const blockedText = "synthetic@example.invalid";
-    const checks = await Promise.all(Array.from({ length: 3 }, () => call(safetyPath, {
-      cookie: memberCookie, body: { text: blockedText, context: "diary" },
+    const checks = await Promise.all(["diary", "signup_nickname", "comment"].map((context) => call(safetyPath, {
+      cookie: memberCookie, body: { text: blockedText, context },
     })));
     expect(checks.map(({ status }) => status)).toEqual([422, 422, 422]);
     const flags = await db.safetyFlag.findMany({ where: { userId: user.id }, orderBy: { attemptCount: "asc" } });
     expect(flags.map(({ attemptCount, escalated }) => [attemptCount, escalated])).toEqual([[1, false], [2, false], [3, true]]);
-    expect(flags[2]).toMatchObject({ categories: ["email"], context: "diary", contentLength: blockedText.length });
+    expect(flags.map(({ context }) => context)).toEqual(Array(3).fill("safety_check"));
+    expect(flags[2]).toMatchObject({ categories: ["email"], contentLength: blockedText.length });
     for (const invalid of [{ context: "untrusted" }, { contentLength: -1 }, { attemptCount: 0 },
       { categories: [blockedText] }, { reviewNote: blockedText }]) {
       await expect(db.safetyFlag.update({ where: { id: flags[2].id }, data: invalid })).rejects.toThrow();
     }
     expect((await call(flagsPath, { cookie: memberCookie })).status).toBe(403);
     const queue = await (await call(flagsPath, { cookie: adminCookie })).json();
-    expect(queue).toMatchObject({ openCount: 3, escalatedCount: 1 });
+    expect(queue).toMatchObject({ openCount: 3, escalatedCount: 1, filter: "open", limit: 20, total: 3 });
     expect(queue.flags[0].user.nickname).toBe("kiwi_mia");
+    const list = async (query: string) => (await call(`${flagsPath}?${query}`, { cookie: adminCookie })).json();
+    const firstPage = await list("filter=all&limit=2");
+    const secondPage = await list("filter=all&limit=2&offset=2");
+    expect(firstPage).toMatchObject({ limit: 2, offset: 0, total: 3, hasMore: true });
+    expect(firstPage.flags).toHaveLength(2);
+    expect(firstPage.flags[0].id).toBe(flags[2].id);
+    expect(secondPage).toMatchObject({ limit: 2, offset: 2, total: 3, hasMore: false });
+    expect(secondPage.flags).toHaveLength(1);
+    expect(new Set([...firstPage.flags, ...secondPage.flags].map(({ id }) => id))).toEqual(new Set(flags.map(({ id }) => id)));
+    expect(await list("filter=escalated")).toMatchObject({ flags: [{ id: flags[2].id }], total: 1 });
+    expect(await list("limit=1000")).toMatchObject({ limit: 50 });
+    expect((await call(`${flagsPath}?offset=-1`, { cookie: adminCookie })).status).toBe(400);
     expect((await call(safetyPath, { cookie: adminCookie, body: { text: blockedText, dryRun: true } })).status).toBe(200);
     const reviewPath = `${flagsPath}/${flags[2].id}`;
     const reviews = await Promise.all(Array.from({ length: 2 }, () => call(reviewPath, {
@@ -115,6 +128,9 @@ live("PostgreSQL 17 authentication concurrency (disposable seeded DB)", () => {
     expect(await db.safetyFlag.findUnique({ where: { id: flags[2].id } })).toMatchObject({
       status: "REVIEWED", reviewNote: "POLICY_VIOLATION",
     });
+    expect(await list("filter=all&limit=1")).toMatchObject({ flags: [{ status: "OPEN" }], total: 3 });
+    expect(await list("filter=escalated")).toMatchObject({ flags: [], total: 0, openCount: 2, escalatedCount: 0 });
+    expect(await list("filter=reviewed")).toMatchObject({ flags: [{ id: flags[2].id, context: "safety_check" }], total: 1 });
     const safetyAudit = await db.auditLog.findMany({ where: { action: "SAFETY_FLAG_REVIEWED" } });
     expect(safetyAudit).toHaveLength(1);
     expect(safetyAudit[0].metadata).toEqual({ flagId: flags[2].id, status: "REVIEWED" });

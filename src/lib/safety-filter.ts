@@ -1,15 +1,24 @@
 export const safetyCategories = ["url", "phone", "email", "messenger_id", "blocked_keyword"] as const;
 export type SafetyCategory = (typeof safetyCategories)[number];
 
-export const safetyCheckContexts = ["safety_check", "message", "diary", "comment", "quiz"] as const;
-export type SafetyContext = "signup_nickname" | (typeof safetyCheckContexts)[number];
+export type SafetyContext = "signup_nickname" | "safety_check" | "message" | "diary" | "comment" | "quiz";
 export const safetyFlagStatuses = ["OPEN", "REVIEWED", "DISMISSED"] as const;
+export const safetyFlagFilters = ["open", "escalated", "reviewed", "dismissed", "all"] as const;
 export const safetyReviewStatuses = ["REVIEWED", "DISMISSED"] as const;
 export const safetyReviewReasons = ["POLICY_VIOLATION", "FALSE_POSITIVE", "NO_ACTION_NEEDED"] as const;
 export type SafetyReviewStatus = (typeof safetyReviewStatuses)[number];
 export type SafetyReviewReason = (typeof safetyReviewReasons)[number];
 
 export type SafetyCounts = { openCount: number; escalatedCount: number };
+export type SafetyFlagFilter = (typeof safetyFlagFilters)[number];
+export type SafetyFlagPage = SafetyCounts & {
+  flags: SafetyFlagEntry[];
+  filter: SafetyFlagFilter;
+  offset: number;
+  limit: number;
+  total: number;
+  hasMore: boolean;
+};
 export type SafetyFlagEntry = {
   id: string;
   context: SafetyContext;

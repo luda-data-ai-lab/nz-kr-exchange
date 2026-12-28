@@ -1,44 +1,62 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { avatars } from "../lib/auth/public";
-import { safetyCategories, safetyFlagStatuses, safetyReviewReasons, type SafetyCategory,
-  type SafetyCounts, type SafetyFlagEntry } from "../lib/safety-filter";
+import { safetyCategories, safetyFlagFilters, safetyReviewReasons, type SafetyCategory,
+  type SafetyFlagFilter, type SafetyFlagPage } from "../lib/safety-filter";
 import { authMessage, authRequest } from "./auth-client";
 import { primaryButton } from "./AuthForm";
 import { useLocale } from "./LocaleProvider";
 
-const filters = ["ALL", ...safetyFlagStatuses] as const;
 const input = "min-w-0 w-full rounded-lg border border-slate-400 bg-white px-3 py-2";
 
-export function AdminSafetyQueue({ initial }: { initial: SafetyCounts & { flags: SafetyFlagEntry[] } }) {
-  const router = useRouter();
+export function AdminSafetyQueue({ initial }: { initial: SafetyFlagPage }) {
   const { locale, messages: { safety: t, auth: a } } = useLocale();
-  const [filter, setFilter] = useState<(typeof filters)[number]>("ALL");
-  const [reviewError, setReviewError] = useState("");
-  const [reviewing, setReviewing] = useState(false);
-  const [refreshing, refresh] = useTransition();
+  const [queue, setQueue] = useState(initial);
+  const [queueError, setQueueError] = useState("");
+  const [queueBusy, setQueueBusy] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testError, setTestError] = useState("");
   const [testResult, setTestResult] = useState<SafetyCategory[] | null>(null);
-  const flags = filter === "ALL" ? initial.flags : initial.flags.filter(({ status }) => status === filter);
+  const { flags, filter, limit, offset, total } = queue;
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+
+  async function fetchQueue(nextFilter: SafetyFlagFilter, nextOffset: number): Promise<SafetyFlagPage> {
+    const params = new URLSearchParams({ filter: nextFilter, offset: String(nextOffset), limit: String(limit) });
+    const response = await fetch(`/api/admin/safety/flags?${params}`, { cache: "no-store" });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    return result;
+  }
+
+  async function navigate(nextFilter: SafetyFlagFilter, nextOffset: number) {
+    setQueueError("");
+    setQueueBusy(true);
+    try {
+      setQueue(await fetchQueue(nextFilter, nextOffset));
+    } catch (error) {
+      setQueueError(authMessage(error, a.errors));
+    } finally {
+      setQueueBusy(false);
+    }
+  }
 
   async function review(event: FormEvent<HTMLFormElement>, id: string) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
-    setReviewError("");
-    setReviewing(true);
+    setQueueError("");
+    setQueueBusy(true);
     try {
       await authRequest(`/api/admin/safety/flags/${encodeURIComponent(id)}`, {
         status: fields.get("status"), reason: fields.get("reason") || undefined,
       });
-      refresh(() => router.refresh());
+      const updated = await fetchQueue(filter, offset);
+      const lastOffset = Math.max(0, Math.ceil(updated.total / limit) - 1) * limit;
+      setQueue(offset > lastOffset ? await fetchQueue(filter, lastOffset) : updated);
     } catch (error) {
-      setReviewError(authMessage(error, a.errors));
+      setQueueError(authMessage(error, a.errors));
     } finally {
-      setReviewing(false);
+      setQueueBusy(false);
     }
   }
 
@@ -77,7 +95,7 @@ export function AdminSafetyQueue({ initial }: { initial: SafetyCounts & { flags:
       <header>
         <h1 className="text-3xl font-bold text-teal-950">{t.title}</h1>
         <p className="mt-3">{t.description}</p>
-        <p className="mt-2 font-semibold">{t.openCount}: {initial.openCount} · {t.escalatedCount}: {initial.escalatedCount}</p>
+        <p className="mt-2 font-semibold">{t.openCount}: {queue.openCount} · {t.escalatedCount}: {queue.escalatedCount}</p>
       </header>
       <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
         <h2 className="text-xl font-bold">{t.tester}</h2>
@@ -94,17 +112,27 @@ export function AdminSafetyQueue({ initial }: { initial: SafetyCounts & { flags:
           {testResult.length ? <><strong>{t.testBlocked}</strong>{badges(testResult)}</> : <strong>{t.testAllowed}</strong>}
         </div>}
       </section>
-      <section className="space-y-3">
+      <section className="space-y-3" aria-busy={queueBusy}>
         <h2 className="text-xl font-bold">{t.queue}</h2>
         <div className="flex flex-wrap gap-2" role="group" aria-label={t.statusFilter}>
-          {filters.map((option) => (
-            <button key={option} type="button" aria-pressed={filter === option} onClick={() => setFilter(option)}
-              className="rounded-lg border border-teal-800 px-3 py-2 text-sm font-semibold text-teal-900 aria-pressed:bg-teal-800 aria-pressed:text-white">
-              {t.statuses[option]}
+          {safetyFlagFilters.map((option) => (
+            <button key={option} type="button" aria-pressed={filter === option} disabled={queueBusy}
+              onClick={() => navigate(option, 0)}
+              className="rounded-lg border border-teal-800 px-3 py-2 text-sm font-semibold text-teal-900 aria-pressed:bg-teal-800 aria-pressed:text-white disabled:opacity-60">
+              {t.filters[option]}
             </button>
           ))}
         </div>
-        {reviewError && <p className="text-red-800" role="alert">{reviewError}</p>}
+        {(total > limit || offset > 0) && (
+          <nav aria-label={t.pagination} className="flex flex-wrap items-center gap-2">
+            <button className={primaryButton} type="button" disabled={queueBusy || offset === 0}
+              onClick={() => navigate(filter, Math.max(0, offset - limit))}>{t.previous}</button>
+            <span role="status">{t.page} {Math.floor(offset / limit) + 1} / {Math.max(1, Math.ceil(total / limit))}</span>
+            <button className={primaryButton} type="button" disabled={queueBusy || !queue.hasMore}
+              onClick={() => navigate(filter, offset + limit)}>{t.next}</button>
+          </nav>
+        )}
+        {queueError && <p className="text-red-800" role="alert">{queueError}</p>}
         {flags.length === 0 && <p role="status">{t.empty}</p>}
         <ul className="space-y-3">
           {flags.map((flag) => {
@@ -129,14 +157,14 @@ export function AdminSafetyQueue({ initial }: { initial: SafetyCounts & { flags:
                 {flag.status === "OPEN" && (
                   <form className="flex flex-wrap items-end gap-2 pt-2" method="post" onSubmit={(event) => review(event, flag.id)}>
                     <label className="grid min-w-0 gap-1 text-sm">{t.reason}
-                      <select name="reason" className={input} disabled={reviewing || refreshing}>
+                      <select name="reason" className={input} disabled={queueBusy}>
                         <option value="">{t.noReason}</option>
                         {safetyReviewReasons.map((reason) => <option key={reason} value={reason}>{t.reasons[reason]}</option>)}
                       </select>
                     </label>
-                    <button className={primaryButton} name="status" value="REVIEWED" disabled={reviewing || refreshing}>{t.markReviewed}</button>
+                    <button className={primaryButton} name="status" value="REVIEWED" disabled={queueBusy}>{t.markReviewed}</button>
                     <button className="rounded-xl border border-teal-800 px-4 py-2 font-semibold text-teal-900 disabled:opacity-60"
-                      name="status" value="DISMISSED" disabled={reviewing || refreshing}>{t.dismiss}</button>
+                      name="status" value="DISMISSED" disabled={queueBusy}>{t.dismiss}</button>
                   </form>
                 )}
               </li>
