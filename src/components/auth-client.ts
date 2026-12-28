@@ -1,5 +1,5 @@
-export async function authRequest<T>(url: string, body: Record<string, unknown>): Promise<T> {
-  const response = await fetch(url, {
+export async function authRequest<T>(url: string, body: Record<string, unknown> | FormData): Promise<T> {
+  const response = await fetch(url, body instanceof FormData ? { method: "POST", body } : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
   const result = await response.json();

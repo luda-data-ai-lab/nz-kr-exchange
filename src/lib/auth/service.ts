@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { AppSettings, AuditLog, Group, InviteCode, Profile, Session, User } from "@prisma/client";
-import { entryDto, entryInput, exchangeId, exchangePage, exchangePageSize, exchangePaging, messageDto,
+import { entryDto, entryInput, exchangeId, exchangeLengths, exchangePage, exchangePageSize, exchangePaging, messageDto,
   messageInput, noteDto, noteInput, threadDto, type DiaryView, type MessagesView } from "../exchange";
 import { learningFields, maxChoiceLength, phraseCategories, topicCadences, type AdminLearningCatalog, type LearningCatalog,
   type LearningContent, type LearningKind, type QuizGrade, type StudentTopic } from "../learning";
@@ -10,11 +10,13 @@ import { blockDto, blockInput, reportDto, reportFilters, reportInput, type Block
   type ReportEvidence, type ReportPage } from "../reports";
 import { checkSafety, safetyFlagFilters, safetyReviewReasons, safetyReviewStatuses,
   type SafetyCategory, type SafetyContext, type SafetyFlagEntry, type SafetyFlagPage } from "../safety-filter";
+import { matchesVoiceContainer, voiceCaps, voiceMaxBytes, voiceMime } from "../voice";
 import { digest, hashPassword, randomCredential, verifyPassword } from "./credentials";
 import { avatars, type AdminAction, type AdminGroup, type AdminInvite, type AdminOverview, type AdminSettings, type AdminSettingsSnapshot,
   type PublicSettings, type SafeUser } from "./public";
 import { getAuthRepository, type AuthRepository, type AuthTransaction } from "./repository";
 import { verifyTotp } from "./totp";
+import { normalizeVoiceAudio, VoiceDecoderUnavailable } from "./voice-media";
 
 const hour = 3_600_000;
 const day = 24 * hour;
@@ -531,7 +533,8 @@ export class AuthService {
         thread: threadDto(thread),
         messages: exchangePage((await tx.exchange.messages(thread.id, detailPaging, hidden)).map(messageDto), detailPaging),
       } : null;
-      return { viewer: user.nickname, groups, groupId, threads: exchangePage(threads.map(threadDto), paging), conversation };
+      return { viewer: user.nickname, enableVoiceClips: (await tx.readSettings()).enableVoiceClips,
+        groups, groupId, threads: exchangePage(threads.map(threadDto), paging), conversation };
     });
   }
 
@@ -561,19 +564,112 @@ export class AuthService {
     prepare: (tx: AuthTransaction, user: User, now: Date) => Promise<{
       texts: string[]; save: () => Promise<T>;
     }>) {
-    const result = await this.exchangeTransaction(token, ip, "exchange_write", async (tx, user, now) => {
-      const { texts, save } = await prepare(tx, user, now);
-      const keywords = (await tx.readSettings()).blockedKeywords;
-      const categories = [...new Set(texts.flatMap((value) => checkSafety(value, keywords).categories))];
-      if (categories.length) {
-        const { escalated } = await tx.recordSafetyFlag({ userId: user.id, context, categories,
-          contentLength: texts.reduce((length, value) => length + value.length, 0), createdAt: now });
-        return { blocked: { categories, escalated } } as const;
-      }
-      return { saved: await save() } as const;
-    });
+    const result = await this.exchangeTransaction(token, ip, "exchange_write", async (tx, user, now) =>
+      this.saveFiltered(tx, user, now, context, await prepare(tx, user, now)));
     if (result.blocked) throw new SafetyBlockedError(result.blocked.categories, result.blocked.escalated);
     return result.saved;
+  }
+
+  private async saveFiltered<T>(tx: AuthTransaction, user: User, now: Date, context: "message" | "diary" | "comment",
+    { texts, save }: { texts: string[]; save: () => Promise<T> }) {
+    const keywords = (await tx.readSettings()).blockedKeywords;
+    const categories = [...new Set(texts.flatMap((value) => checkSafety(value, keywords).categories))];
+    if (categories.length) {
+      const { escalated } = await tx.recordSafetyFlag({ userId: user.id, context, categories,
+        contentLength: texts.reduce((length, value) => length + value.length, 0), createdAt: now });
+      return { blocked: { categories, escalated } } as const;
+    }
+    return { saved: await save() } as const;
+  }
+
+  async postVoice(token: string | undefined, ip: string, readForm: () => Promise<FormData>) {
+    const { user: actor } = await this.repository.transaction(async (tx) => {
+      const approved = await requireApprovedUser(tx, token, this.clock());
+      if (!(await tx.readSettings()).enableVoiceClips) fail(403, "FORBIDDEN");
+      return approved;
+    }, "snapshot");
+    await this.rateLimit("voice_write", ip, actor.id, 10, 40);
+    const form = await readForm();
+    const threadId = exchangeId(form.get("threadId"));
+    const duration = form.get("durationSec");
+    const file = form.get("audio");
+    const caption = form.get("body") ?? "";
+    const keys = [...form.keys()];
+    if (keys.length !== new Set(keys).size || !keys.every((key) => ["threadId", "durationSec", "audio", "body"].includes(key)) ||
+        !threadId || typeof duration !== "string" || !file || typeof file === "string" ||
+        typeof caption !== "string" || caption.length > exchangeLengths.body || caption.includes("\0")) fail(400, "INVALID_INPUT");
+    if (file.size > voiceMaxBytes) fail(413, "INVALID_INPUT");
+    const mime = voiceMime(file.type);
+    if (!mime || !voiceCaps(duration, file.size)) fail(400, "INVALID_INPUT");
+
+    const checkThread = async (tx: AuthTransaction, user: User) => {
+      const thread = await tx.exchange.thread(threadId);
+      if (!thread) fail(403, "FORBIDDEN");
+      await this.exchangeGroup(tx, user.id, thread.groupId);
+      await this.visibleTo(tx, user.id, thread.authorId);
+      return thread;
+    };
+    await this.repository.transaction(async (tx) => {
+      const { user } = await requireApprovedUser(tx, token, this.clock());
+      await checkThread(tx, user);
+    }, "snapshot");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!matchesVoiceContainer(mime, bytes)) fail(400, "INVALID_INPUT");
+    const audio = await normalizeVoiceAudio(bytes, mime).catch((error: unknown) => {
+      if (error instanceof VoiceDecoderUnavailable) fail(503, "VOICE_UNAVAILABLE");
+      throw error;
+    });
+    if (!audio) fail(400, "INVALID_INPUT");
+    const body = caption.trim();
+    const { result, role, session, now } = await this.repository.transaction(async (tx) => {
+      await tx.lockUser(actor.id);
+      const now = this.clock();
+      const { user, session } = await requireApprovedUser(tx, token, now);
+      if (!(await tx.readSettings()).enableVoiceClips) fail(403, "FORBIDDEN");
+      const thread = await checkThread(tx, user);
+      const result = await this.saveFiltered(tx, user, now, "message", { texts: body ? [body] : [], save: async () => {
+        const message = await tx.exchange.createMessage({ threadId, authorId: user.id, body, createdAt: now });
+        const voiceClip = await tx.exchange.createVoiceClip({
+          ...audio, messageId: message.id, groupId: thread.groupId, authorId: user.id,
+          mimeType: "audio/wav", byteSize: audio.audioData.byteLength, createdAt: now,
+        });
+        await tx.addAudit({ actorId: user.id, targetUserId: user.id, action: "VOICE_CLIP_POSTED",
+          reason: "USER_REQUEST", metadata: { groupId: thread.groupId, threadId, messageId: message.id, clipId: voiceClip.id },
+          createdAt: now });
+        return { thread: threadDto({ ...thread, updatedAt: thread.updatedAt < now ? now : thread.updatedAt }),
+          message: messageDto({ ...message, voiceClip }) };
+      } });
+      return { result, role: user.role, session, now };
+    });
+    if (role === "MEMBER") await this.touch(session, now);
+    if (result.blocked) throw new SafetyBlockedError(result.blocked.categories, result.blocked.escalated);
+    return result.saved;
+  }
+
+  async voice(token: string | undefined, ip: string, id: string) {
+    return this.exchangeTransaction(token, ip, "exchange_read", async (tx, user) => {
+      const location = exchangeId(id) && await tx.exchange.voiceLocation(id);
+      if (!location) fail(404, "VOICE_NOT_FOUND");
+      const { message } = location;
+      await this.exchangeGroup(tx, user.id, message.thread.groupId);
+      const hidden = await tx.reports.hiddenUserIds(user.id);
+      if (hidden.includes(message.authorId) || hidden.includes(message.thread.authorId)) fail(403, "FORBIDDEN");
+      const audio = await tx.exchange.voiceAudio(id);
+      if (!audio) fail(404, "VOICE_NOT_FOUND");
+      return audio;
+    });
+  }
+
+  async safetyReportVoice(token: string | undefined, ip: string, id: string) {
+    const adminId = await this.adminTransaction(token, async (_tx, admin) => admin.id);
+    await this.rateLimit("voice_evidence_read", ip, adminId, 60, 120);
+    return this.adminTransaction(token, async (tx, admin, now) => {
+      const report = exchangeId(id) && await tx.reports.voiceEvidence(id);
+      if (!report || !report.evidenceAudio || !report.evidenceAudioMime) fail(404, "VOICE_NOT_FOUND");
+      await tx.addAudit({ actorId: admin.id, targetUserId: report.reportedUserId, action: "SAFETY_REPORT_VOICE_VIEWED",
+        reason: "SAFETY_REVIEW", metadata: { reportId: id }, createdAt: now });
+      return { audioData: report.evidenceAudio, mimeType: report.evidenceAudioMime };
+    }, true);
   }
 
   async postMessage(token: string | undefined, body: Record<string, unknown>, ip: string) {
@@ -651,7 +747,7 @@ export class AuthService {
         const row = await tx.exchange.message(targetId);
         const thread = row && await tx.exchange.thread(row.threadId);
         return row && thread && { row, groupId: thread.groupId,
-          content: { parentTitle: thread.title, body: row.body } };
+          content: { parentTitle: thread.title, body: row.body, ...(row.voiceClip && { voiceClip: row.voiceClip }) } };
       }
       const row = await tx.exchange.note(targetId);
       const entry = row && await tx.exchange.entry(row.entryId);
@@ -674,6 +770,13 @@ export class AuthService {
     return { authorId: row.authorId, groupId, evidence };
   }
 
+  private async reportAudio(tx: AuthTransaction, evidence: ReportEvidence) {
+    const clip = evidence.content.voiceClip;
+    const audio = clip ? await tx.exchange.voiceAudio(clip.id) : null;
+    if (clip && !audio) fail(403, "FORBIDDEN");
+    return { evidenceAudio: audio?.audioData ?? null, evidenceAudioMime: audio?.mimeType ?? null };
+  }
+
   async report(token: string | undefined, body: Record<string, unknown>, ip: string) {
     return this.exchangeTransaction(token, ip, "safety_report", async (tx, user, now) => {
       const input = reportInput(body);
@@ -684,7 +787,7 @@ export class AuthService {
         targetId: member ? authorId : input.targetId, reporterId: user.id, reason: input.reason };
       if (!await tx.reports.findOpenReport({ ...key, content: evidence.content })) {
         const report = await tx.reports.addReport({ ...key, reportedUserId: authorId, groupId,
-          evidence, createdAt: now });
+          evidence, ...await this.reportAudio(tx, evidence), createdAt: now });
         await tx.addAudit({ actorId: user.id, targetUserId: authorId, action: "REPORT_SUBMITTED",
           reason: "USER_REQUEST", metadata: { reportId: report.id, groupId }, createdAt: now });
       }
@@ -701,7 +804,8 @@ export class AuthService {
         const block = await tx.reports.addBlock({ blockerId: user.id, blockedId: authorId, createdAt: now });
         const key = { kind: "BLOCK", targetType: "MEMBER", targetId: authorId, reporterId: user.id, reason: null };
         const alert = await tx.reports.findOpenReport({ ...key, content: evidence.content }) ??
-          await tx.reports.addReport({ ...key, reportedUserId: authorId, groupId, evidence, createdAt: now });
+          await tx.reports.addReport({ ...key, reportedUserId: authorId, groupId, evidence,
+            ...await this.reportAudio(tx, evidence), createdAt: now });
         await tx.addAudit({ actorId: user.id, targetUserId: authorId, action: "USER_BLOCKED",
           reason: "USER_REQUEST", metadata: { blockId: block.id, reportId: alert.id, groupId }, createdAt: now });
       }

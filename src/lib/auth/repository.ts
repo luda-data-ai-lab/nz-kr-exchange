@@ -493,7 +493,7 @@ export class MockAuthRepository implements AuthRepository {
       groups: group ? [group] : [], memberships: memberships ?? [],
       settings: settings ?? { ...defaultSettings, id: "default", updatedAt: new Date(), updatedById: null },
       learning: learning ?? { topics: [], phrases: [], quizzes: [] },
-      exchange: exchange ?? { threads: [], messages: [], entries: [], notes: [] },
+      exchange: exchange ?? { threads: [], messages: [], entries: [], notes: [], voiceClips: [] },
     }));
   }
 

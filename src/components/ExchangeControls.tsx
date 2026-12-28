@@ -117,10 +117,10 @@ export function ExchangeByline({ author, timestamp }: { author: ExchangeAuthor; 
   </div>;
 }
 
-export function ExchangeField({ name, label, maxLength, multiline = false, value, change }: {
-  name: string; label: string; maxLength: number; multiline?: boolean; value?: string; change?: (value: string) => void;
+export function ExchangeField({ name, label, maxLength, multiline = false, required = true, value, change }: {
+  name: string; label: string; maxLength: number; multiline?: boolean; required?: boolean; value?: string; change?: (value: string) => void;
 }) {
-  const props = { name, maxLength, required: true, className: field, value,
+  const props = { name, maxLength, required, className: field, value,
     onChange: change && ((event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => change(event.currentTarget.value)) };
   return <label className="block font-semibold">{label}
     {multiline ? <textarea {...props} rows={3} /> : <input {...props} type="text" />}
@@ -138,20 +138,22 @@ export function ExchangeSelect({ name, label, options, value, change }: {
   </label>;
 }
 
-export function ExchangeForm<T>({ endpoint, fields, submit, saved, children }: {
+export function ExchangeForm<T>({ endpoint, fields, submit, saved, children, request, submitDisabled }: {
   endpoint: string; fields: Record<string, unknown>; submit: string; saved: (value: T) => void; children: ReactNode;
+  request?: (form: FormData) => Promise<T>; submitDisabled?: boolean;
 }) {
   const { messages: { exchange: t, auth: a } } = useLocale();
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || submitDisabled) return;
     const form = event.currentTarget;
     setBusy(true);
     setError(undefined);
     try {
-      const value = await authRequest<T>(endpoint, { ...Object.fromEntries(new FormData(form)), ...fields });
+      const data = new FormData(form);
+      const value = request ? await request(data) : await authRequest<T>(endpoint, { ...Object.fromEntries(data), ...fields });
       form.reset();
       saved(value);
     } catch (cause) {
@@ -163,7 +165,7 @@ export function ExchangeForm<T>({ endpoint, fields, submit, saved, children }: {
   return <form className={exchangeCard} onSubmit={save}>
     <fieldset className="min-w-0 space-y-3" disabled={busy}>
       {children}
-      <button className={exchangeButton} type="submit">{busy ? t.saving : submit}</button>
+      <button className={exchangeButton} type="submit" disabled={submitDisabled}>{busy ? t.saving : submit}</button>
     </fieldset>
     {error != null && <p role="alert" className="text-red-800">{authMessage(error, a.errors)}</p>}
   </form>;

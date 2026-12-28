@@ -16,6 +16,21 @@
   "safetyNoDirectory": "There is no public member directory.",
   "startTitle": "Read the user manual",
   "availability": "Have an invite code? Apply to join. An administrator must approve your account before you can log in.",
+  "voice": {
+    "clip": "Voice clip",
+    "seconds": "s",
+    "help": "Pronunciation practice only. Do not say names, schools, contact details or other private information. Maximum 30 seconds and 1 MB.",
+    "file": "Choose an audio file (WebM, Ogg, WAV or M4A/MP4)",
+    "record": "Start recording",
+    "waiting": "Waiting for microphone…",
+    "stop": "Stop recording",
+    "remove": "Remove audio",
+    "preview": "Preview voice clip",
+    "caption": "Caption (optional)",
+    "send": "Send voice reply",
+    "captureError": "Could not record audio. Check microphone permission or choose an audio file.",
+    "invalidFile": "Choose a supported audio clip no larger than 1 MB."
+  },
   "exchange": {
     "messages": "Messages",
     "diary": "Exchange diary",
@@ -164,7 +179,7 @@
     "loginRateLimit": "Login limit per IP and nickname (3–60 per 15 min)",
     "signupRateLimit": "Signup limit per nickname (1–30 per 15 min)",
     "signupsPaused": "Pause new signups",
-    "enableVoiceClips": "Enable voice clips when available (not yet implemented)",
+    "enableVoiceClips": "Allow new voice replies",
     "enableFileUploads": "File uploads (disabled in v1)",
     "saveSettings": "Save settings"
   },
@@ -404,6 +419,7 @@
       "ACCOUNT_REJECTED": "Your application was not approved.",
       "ACCOUNT_SUSPENDED": "This account has been suspended.",
       "INVALID_INPUT": "Check the information you entered.",
+      "VOICE_UNAVAILABLE": "Voice uploads are temporarily unavailable.",
       "INVALID_NICKNAME": "Choose a nickname in the requested format.",
       "SAFETY_BLOCKED": "Remove links, contact details, social IDs, or blocked words and try again.",
       "SAFETY_FLAG_NOT_OPEN": "This flag is no longer open.",
