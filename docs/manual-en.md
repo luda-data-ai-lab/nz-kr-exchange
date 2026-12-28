@@ -100,7 +100,7 @@ Skip the copy step if you already have a `.env`. Never commit or share real valu
 
 Open **Development-only demo accounts** on the login page for the sample accounts, password, invite code and authenticator setup key. Mock changes reset when the dev server restarts. Never reuse demo credentials outside local development.
 
-To try voice replies locally, install FFmpeg and ensure `Get-Command ffmpeg` finds it in PowerShell before starting the server. Leave the voice setting off if FFmpeg is unavailable.
+To try voice replies locally, install FFmpeg and FFprobe and confirm both are on your PATH with `Get-Command ffmpeg,ffprobe` in PowerShell before starting the server. Leave the voice setting off if either tool is unavailable.
 
 ## Planned features
 

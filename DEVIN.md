@@ -60,7 +60,7 @@ James의 로컬 환경 기준입니다. 모든 명령은 PowerShell 문법(`;` �
 
 Node.js 22.12 이상(22.x)을 사용합니다. PostgreSQL과 외부 서비스 키 없이 Mock 모드로 실행할 수 있습니다. 기존 `.env`가 있다면 파일 복사 단계는 건너뜁니다.
 
-음성 기능을 켜기 전에 운영·개발 서버에 보안 업데이트가 적용된 FFmpeg를 설치하고 앱 프로세스의 PATH에 추가합니다. Windows PowerShell에서는 `Get-Command ffmpeg; ffmpeg -version`으로 확인합니다. 기본값인 음성 비활성화 상태에서는 FFmpeg가 필요하지 않습니다.
+음성 기능을 켜기 전에 운영·개발 서버에 보안 업데이트가 적용된 FFmpeg와 FFprobe를 설치하고 앱 프로세스의 PATH에 추가합니다. Windows PowerShell에서는 `Get-Command ffmpeg,ffprobe; ffmpeg -version; ffprobe -version`으로 확인합니다. 기본값인 음성 비활성화 상태에서는 두 도구가 필요하지 않습니다.
 
 ```powershell
 cd D:\01_luda\project\luda-data-ai-lab\NZ-kr-exchange; Copy-Item .env.example .env

@@ -21,7 +21,9 @@ export const voiceMimes = Object.keys(containers) as VoiceMime[];
 
 export function voiceMime(value: string): VoiceMime | null {
   const mime = value.trim().toLowerCase().split(";")[0].trim();
-  if (mime === "audio/m4a" || mime === "audio/x-m4a") return "audio/mp4";
+  if (mime === "audio/m4a" || mime === "audio/x-m4a" || mime === "video/mp4") return "audio/mp4";
+  if (mime === "audio/x-wav" || mime === "audio/wave" || mime === "audio/vnd.wave") return "audio/wav";
+  if (mime === "video/webm") return "audio/webm";
   return voiceMimes.find((kind) => mime === kind) ?? null;
 }
 

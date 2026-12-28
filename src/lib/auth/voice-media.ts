@@ -10,13 +10,36 @@ const bytesPerSecond = sampleRate * sampleBytes;
 
 export class VoiceDecoderUnavailable extends Error {}
 
-export function normalizeVoiceAudio(bytes: Uint8Array, mime: VoiceMime) {
+function probeVoiceAudio(bytes: Uint8Array, input: string[]) {
+  return new Promise<boolean>((resolve, reject) => {
+    const probe = execFile("ffprobe", [
+      "-v", "error", ...input, "-show_entries", "stream=codec_type", "-of", "json",
+    ], { timeout: 5_000, killSignal: "SIGKILL", maxBuffer: 16_384 }, (error, output) => {
+      if (error && (error.code === "ENOENT" || error.code === "EACCES")) return reject(new VoiceDecoderUnavailable());
+      if (error) return resolve(false);
+      try {
+        const { streams } = JSON.parse(output) as { streams: { codec_type?: string }[] };
+        resolve(streams.some((stream) => stream.codec_type === "audio") &&
+          !streams.some((stream) => stream.codec_type === "video"));
+      } catch {
+        resolve(false);
+      }
+    });
+    probe.stdin?.on("error", () => {});
+    probe.stdin?.end(bytes);
+  });
+}
+
+export async function normalizeVoiceAudio(bytes: Uint8Array, mime: VoiceMime) {
   const seekable = mime === "audio/mp4";
+  const input = [
+    "-max_alloc", "16777216", "-protocol_whitelist", seekable ? "cache,pipe" : "pipe",
+    "-threads", "1", "-f", demuxers[mime], "-i", seekable ? "cache:pipe:0" : "pipe:0",
+  ];
+  if (!await probeVoiceAudio(bytes, input)) return null;
   return new Promise<{ audioData: Uint8Array<ArrayBuffer>; durationSec: number } | null>((resolve, reject) => {
     const decoder = execFile("ffmpeg", [
-      "-hide_banner", "-loglevel", "error", "-nostdin", "-xerror", "-max_alloc", "16777216",
-      "-protocol_whitelist", seekable ? "cache,pipe" : "pipe",
-      "-threads", "1", "-f", demuxers[mime], "-i", seekable ? "cache:pipe:0" : "pipe:0",
+      "-hide_banner", "-loglevel", "error", "-nostdin", "-xerror", ...input,
       "-map", "0:a:0", "-map_metadata", "-1", "-filter_threads", "1", "-vn", "-sn", "-dn",
       "-ac", "1", "-ar", String(sampleRate), "-t", String(voiceMaxSeconds + 1), "-f", "s16le", "pipe:1",
     ], { encoding: "buffer", timeout: 5_000, killSignal: "SIGKILL", maxBuffer: (voiceMaxSeconds + 1) * bytesPerSecond },

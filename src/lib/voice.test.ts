@@ -14,11 +14,16 @@ it.each<[VoiceMime, string]>([
   expect(matchesVoiceContainer(mime, Buffer.from("text/html"))).toBe(false);
 });
 
-it("normalizes supported browser MIME aliases and rejects non-audio MIME", () => {
+it("normalizes supported browser MIME aliases and rejects unsupported MIME", () => {
   expect(voiceMime("audio/WebM;codecs=opus")).toBe("audio/webm");
   expect(voiceMime("audio/x-m4a")).toBe("audio/mp4");
   expect(voiceMime("audio/m4a")).toBe("audio/mp4");
-  expect(voiceMime("video/mp4")).toBeNull();
+  expect(voiceMime("audio/x-wav")).toBe("audio/wav");
+  expect(voiceMime("audio/wave")).toBe("audio/wav");
+  expect(voiceMime("audio/vnd.wave")).toBe("audio/wav");
+  expect(voiceMime("video/webm")).toBe("audio/webm");
+  expect(voiceMime("video/mp4")).toBe("audio/mp4");
+  expect(voiceMime("video/quicktime")).toBeNull();
   expect(voiceMime("application/octet-stream")).toBeNull();
 });
 
@@ -32,7 +37,17 @@ it("enforces integer duration and byte limits, including empty input", () => {
 });
 
 let ffmpeg = true;
-try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); } catch { ffmpeg = false; }
+try {
+  for (const command of ["ffmpeg", "ffprobe"]) execFileSync(command, ["-version"], { stdio: "ignore" });
+} catch { ffmpeg = false; }
+
+it.skipIf(!ffmpeg)("rejects files containing video even when they also contain audio", async () => {
+  const video = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=s=16x16:d=1",
+    "-i", "pipe:0", "-t", "1", "-c:v", "mpeg4", "-c:a", "aac", "-movflags", "frag_keyframe+empty_moov",
+    "-f", "mp4", "pipe:1"], { input: silentWave(1) });
+  expect(matchesVoiceContainer("audio/mp4", video)).toBe(true);
+  expect(await normalizeVoiceAudio(video, "audio/mp4")).toBeNull();
+});
 
 it.skipIf(!ffmpeg)("decodes real audio, rejects malformed media, and enforces actual length", async () => {
   const audio = await normalizeVoiceAudio(silentWave(30), "audio/wav");

@@ -135,7 +135,7 @@ export function VoiceReply({ threadId, saved }: { threadId: string; saved: (valu
       </button>}
       <label className="block text-sm font-semibold">{v.file}
         <input ref={input} type="file" disabled={!!capture} className="mt-1 block w-full font-normal"
-          accept="audio/webm,audio/ogg,audio/wav,audio/mp4,audio/m4a,audio/x-m4a,.webm,.ogg,.wav,.m4a,.mp4"
+          accept="audio/webm,video/webm,audio/ogg,audio/wav,audio/x-wav,audio/wave,audio/vnd.wave,audio/mp4,video/mp4,audio/m4a,audio/x-m4a,.webm,.ogg,.wav,.m4a,.mp4"
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             if (file) attach(file, voiceMaxSeconds);
