@@ -16,6 +16,7 @@ type VoiceStream = {
   duration_ts?: number;
   time_base?: string;
   sample_rate?: string;
+  disposition?: { attached_pic?: number };
 };
 
 export class VoiceDecoderUnavailable extends Error {}
@@ -23,13 +24,14 @@ export class VoiceDecoderUnavailable extends Error {}
 function probeVoiceAudio(bytes: Uint8Array, input: string[]) {
   return new Promise<VoiceStream | null>((resolve, reject) => {
     const probe = execFile("ffprobe", [
-      "-v", "error", ...input, "-show_entries", "stream=codec_type,codec_name,duration_ts,time_base,sample_rate", "-of", "json",
+      "-v", "error", ...input, "-show_entries",
+      "stream=codec_type,codec_name,duration_ts,time_base,sample_rate:stream_disposition=attached_pic", "-of", "json",
     ], { timeout: 5_000, killSignal: "SIGKILL", maxBuffer: 16_384 }, (error, output) => {
       if (error && (error.code === "ENOENT" || error.code === "EACCES")) return reject(new VoiceDecoderUnavailable());
       if (error) return resolve(null);
       try {
         const { streams } = JSON.parse(output) as { streams: VoiceStream[] };
-        resolve(streams.some((stream) => stream.codec_type === "video") ? null :
+        resolve(streams.some((stream) => stream.codec_type === "video" && stream.disposition?.attached_pic !== 1) ? null :
           streams.find((stream) => stream.codec_type === "audio") ?? null);
       } catch {
         resolve(null);

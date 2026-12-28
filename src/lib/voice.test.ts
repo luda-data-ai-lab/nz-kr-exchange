@@ -52,6 +52,28 @@ it.skipIf(!ffmpeg)("rejects files containing video even when they also contain a
   expect(await normalizeVoiceAudio(video, "audio/mp4")).toBeNull();
 });
 
+it.skipIf(!ffmpeg)("accepts M4A with attached cover art and normalizes it to WAV without the art", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "voice-cover-"));
+  try {
+    const path = join(directory, "voice.m4a");
+    const args = ["-v", "error", "-y", "-i", "pipe:0", "-f", "lavfi", "-i", "color=s=32x32",
+      "-t", "1", "-map", "0:a", "-map", "1:v", "-c:a", "aac", "-c:v", "mjpeg", "-frames:v", "1"];
+    execFileSync("ffmpeg", [...args, "-disposition:v", "attached_pic", path], { input: silentWave(1), timeout: 5_000 });
+    const covered = readFileSync(path);
+    const streams = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v",
+      "-show_entries", "stream_disposition=attached_pic", "-of", "csv=p=0", path], { encoding: "utf8" });
+    expect(streams.trim()).toBe("1");
+    const untaggedPath = join(directory, "untagged.m4a");
+    execFileSync("ffmpeg", ["-v", "error", "-i", path, "-map", "0:a", "-c", "copy", untaggedPath]);
+    const audio = await normalizeVoiceAudio(covered, "audio/mp4");
+    expect(audio?.audioData).toBeDefined();
+    expect(audio?.audioData).toEqual((await normalizeVoiceAudio(readFileSync(untaggedPath), "audio/mp4"))?.audioData);
+    expect(matchesVoiceContainer("audio/wav", audio!.audioData)).toBe(true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 it.skipIf(!ffmpeg)("decodes real audio, rejects malformed media, and enforces actual length", async () => {
   const audio = await normalizeVoiceAudio(silentWave(30), "audio/wav");
   expect(audio?.durationSec).toBe(30);
