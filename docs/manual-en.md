@@ -1,4 +1,4 @@
-# NZ-KR Exchange user manual (Slice 5)
+# NZ-KR Exchange user manual (Slice 6)
 
 NZ-KR Exchange is a private language exchange community for students in New Zealand and Korea.
 The home page introduces asynchronous language practice between New Zealand (Pacific/Auckland) and Korea (Asia/Seoul). You can now apply with an invitation and log in after approval. Student messaging is not available yet.
@@ -18,6 +18,12 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 - The same page shows the current date and time in New Zealand (Pacific/Auckland) and Korea (Asia/Seoul). Daylight saving is applied automatically: New Zealand is 4 hours ahead of Korea in the New Zealand summer and 3 hours ahead in winter. The times come from your device clock.
 - You can save up to 10 times in 15 minutes.
 
+## Practice Korean and English
+
+- After approval and login, open **Learn** (/learn). The active learning materials are shared by all approved members; they don't show anyone else's answers or profile.
+- Choose **Topic cards** for daily and weekly questions and sentence starters in both languages. The first page features a rotating daily card and a weekly card; rotation uses UTC days and weeks starting on Monday.
+- Choose **Phrase cards** for example sentences and pronunciation guides. In **Mini quiz**, select a choice and press **Check answer**. The server checks it and returns the answer and an explanation. The score on your screen resets when you reload or leave; it is not saved.
+
 ## Administration
 
 - After logging in, enter the six-digit code from your time-based authenticator. Open **Admin console** (/admin) for the overview and recent audit log.
@@ -27,10 +33,11 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 - For recovery, select **Issue temporary password** and hand it to the member privately. It is shown only once, revokes existing sessions and allows one login. Hide it once delivered.
 - Open **Invites** (/admin/invites) to issue an invite for a group. Set a label, a maximum number of uses and the days until expiry. Copy the code before leaving; it is shown only once. Share it privately. **Revoke invite** stops new applications using that code; it does not remove existing members.
 - Open **Settings** (/admin/settings) to set the Korean and English service names, announcements and safety notices. Leave the help URL blank to hide the help link. **Pause new signups** stops new applications while leaving existing accounts and pending applications available. Turn it off and save to resume.
-- Login and signup rate limits are adjustable. Saving blocked keywords applies them to future signup nickname and safety checks; do not enter personal information. Voice clips are not available yet and file uploads remain off.
+- Login and signup rate limits are adjustable. Blocked keywords are used in future signup nickname and safety checks, and when saving or activating learning content. They don't automatically hide existing active content. Do not enter personal information. Voice clips are not available yet and file uploads remain off.
 - Open **Safety** (/admin/safety) to filter flags by status and see categories, context, attempted text length, date and attempt count, never the blocked text. The third and later blocks for a signed-in account within 24 hours are marked **Escalated**; anonymous signups are not grouped together. Select **Mark reviewed** or **Dismiss** and optionally choose a preset reason. Both actions are audited and neither changes the account's status.
-- The queue starts on **Open** with escalated flags first. Use **Escalated** for only those open flags, or **Previous** and **Next** to move between pages. The app labels the source as **Signup nickname** or **Safety check**; users cannot set that label.
+- The queue starts on **Open** with escalated flags first. Use **Escalated** for only those open flags, or **Previous** and **Next** to move between pages. The app assigns the source label, including when a learning item is blocked; users cannot set it.
 - Use **Safety filter tester** with fictional text to check the current rules without adding a flag.
+- Open **Learn** in the administrator navigation (/admin/learning). Choose **Topic cards**, **Phrase cards** or **Mini quiz**, then **Add item** or **Edit**. Fill in the Korean and English fields. For a quiz, enter two to four choices, pick the correct one, and add both explanations. Select **Save item**. Lower sort numbers appear first. Use **Deactivate** to hide an item from members or **Activate** to publish it. Successful changes are audited.
 
 ## Change language or open a manual
 
@@ -43,7 +50,7 @@ The home page introduces asynchronous language practice between New Zealand (Pac
 - Do not post or share personal details such as your real name, address, school, phone number, email, or messaging accounts.
 - Use only a nickname and a preset avatar. There is no public member directory.
 - Do not share external links or move conversations to outside messaging services.
-- Signup nicknames and the signed-in safety check block common link/domain patterns, phone numbers, email addresses, messenger/social IDs and administrator-configured keywords, including some spaced-out or full-width forms. If blocked, remove the contact detail, link or flagged word and try again; choose an unrelated nickname if needed. The filter cannot identify every kind of personal information. Messaging, journals and quizzes are not yet available.
+- Signup nicknames, the signed-in safety check and administrator learning submissions block common link/domain patterns, phone numbers, email addresses, messenger/social IDs and administrator-configured keywords, including some spaced-out or full-width forms. If blocked, remove the contact detail, link or flagged word and try again; choose an unrelated nickname if needed. The filter cannot identify every kind of personal information. Use fictional, age-appropriate learning examples that never ask students to reveal personal details.
 - Tell a trusted parent or guardian if anything makes you feel unsafe. In-app reporting and blocking are not yet available.
 
 ## Run locally from Windows PowerShell
@@ -69,4 +76,4 @@ Open **Development-only demo accounts** on the login page for the sample account
 
 ## Planned features
 
-Future slices will add conversation cards and quizzes, messaging and exchange journals, reporting, and blocking.
+Future slices will add student-created quizzes shared within groups, messaging and exchange journals, reporting, and blocking.

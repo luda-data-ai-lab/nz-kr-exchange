@@ -1,9 +1,11 @@
 import { createHmac } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { AppSettings, AuditLog, Group, InviteCode, Profile, Session, User } from "@prisma/client";
+import { learningFields, maxChoiceLength, phraseCategories, topicCadences, type AdminLearningCatalog, type LearningCatalog,
+  type LearningContent, type LearningKind, type QuizGrade, type StudentTopic } from "../learning";
 import { interestPresets, languageLevels, languages, timeZones, type OwnProfile, type ProfileSettings } from "../profile";
 import { checkSafety, safetyFlagFilters, safetyReviewReasons, safetyReviewStatuses,
-  type SafetyCategory, type SafetyFlagEntry, type SafetyFlagPage } from "../safety-filter";
+  type SafetyCategory, type SafetyContext, type SafetyFlagEntry, type SafetyFlagPage } from "../safety-filter";
 import { digest, hashPassword, randomCredential, verifyPassword } from "./credentials";
 import { avatars, type AdminAction, type AdminGroup, type AdminInvite, type AdminOverview, type AdminSettings, type AdminSettingsSnapshot,
   type PublicSettings, type SafeUser } from "./public";
@@ -118,6 +120,61 @@ function safeAudit({ id, actorId, targetUserId, action, reason, metadata, create
 function oneOf<T extends string>(options: readonly T[], value: unknown): T {
   if (!options.includes(value as T)) fail(400, "INVALID_INPUT");
   return value as T;
+}
+
+function pagination(params: URLSearchParams, defaultLimit: number) {
+  const rawLimit = params.get("limit") ?? String(defaultLimit);
+  const rawOffset = params.get("offset") ?? "0";
+  if (!/^\d+$/.test(rawLimit) || !/^\d+$/.test(rawOffset)) fail(400, "INVALID_INPUT");
+  return {
+    limit: Math.min(boundedInt(Number(rawLimit), 1, Number.MAX_SAFE_INTEGER), 50),
+    offset: boundedInt(Number(rawOffset), 0, 2_147_483_647),
+  };
+}
+
+async function learningPage(tx: AuthTransaction, { offset, limit }: { offset: number; limit: number },
+  activeOnly: boolean, featuredIds: string[] = []) {
+  const { topics, phrases, quizzes } = tx.learning;
+  const [topicRows, phraseRows, quizRows, topicCount, phraseCount, quizCount] = await Promise.all([
+    topics.list(offset, limit, activeOnly, featuredIds), phrases.list(offset, limit, activeOnly), quizzes.list(offset, limit, activeOnly),
+    topics.count(activeOnly, featuredIds), phrases.count(activeOnly), quizzes.count(activeOnly),
+  ]);
+  return { topics: topicRows, phrases: phraseRows, quizzes: quizRows, offset, limit,
+    hasMore: { topics: offset + limit < topicCount, phrases: offset + limit < phraseCount, quizzes: offset + limit < quizCount } };
+}
+
+function studentTopic({ id, cadence, titleKo, titleEn, questionKo, questionEn, starterKo, starterEn }: StudentTopic): StudentTopic {
+  return { id, cadence, titleKo, titleEn, questionKo, questionEn, starterKo, starterEn };
+}
+
+function copyLearningText<K extends string>(fields: Record<K, number>, body: Record<string, unknown>) {
+  return Object.fromEntries((Object.keys(fields) as K[]).map((key) =>
+    [key, settingText(body[key], fields[key], true)])) as Record<K, string>;
+}
+
+const learningInputs: { [K in LearningKind]: (body: Record<string, unknown>) => LearningContent[K] } = {
+  topics: (body) => ({ ...copyLearningText(learningFields.topics, body), cadence: oneOf(topicCadences, body.cadence) }),
+  phrases: (body) => ({ ...copyLearningText(learningFields.phrases, body), category: oneOf(phraseCategories, body.category) }),
+  quizzes: (body) => {
+    if (!Array.isArray(body.choices) || body.choices.length < 2 || body.choices.length > 4) fail(400, "INVALID_INPUT");
+    const choices = Array.from(body.choices, (choice) => settingText(choice, maxChoiceLength, true));
+    if (new Set(choices.map((choice) => choice.normalize("NFC"))).size !== choices.length) fail(400, "DUPLICATE_QUIZ_CHOICES");
+    const correctIndex = boundedInt(body.correctIndex, 0, choices.length - 1);
+    return { ...copyLearningText(learningFields.quizzes, body), choices, correctIndex };
+  },
+};
+
+const learningPolicy = {
+  topics: { context: "learning_topic", action: "TOPIC_CARD_SAVED" },
+  phrases: { context: "learning_phrase", action: "PHRASE_CARD_SAVED" },
+  quizzes: { context: "learning_quiz", action: "QUIZ_QUESTION_SAVED" },
+} as const satisfies Record<LearningKind, { context: SafetyContext; action: string }>;
+
+type LearningRowMetadata = { createdAt: Date; updatedAt: Date; updatedById: string };
+
+function editorEntry<T extends LearningRowMetadata>(row: T) {
+  return Object.fromEntries(Object.entries(row).filter(([key]) =>
+    key !== "createdAt" && key !== "updatedAt" && key !== "updatedById")) as Omit<T, keyof LearningRowMetadata>;
 }
 
 // Only these keys are read, so other fields in a request are never stored.
@@ -410,6 +467,106 @@ export class AuthService {
       const admin = write ? (await requireAdminMfa(tx, token, now)).user : user;
       return work(tx, admin, now);
     }, write ? undefined : "snapshot");
+  }
+
+  async learning(token: string | undefined, ip: string, params = new URLSearchParams()): Promise<LearningCatalog> {
+    const { user } = await this.repository.transaction((tx) => requireApprovedUser(tx, token, this.clock()), "snapshot");
+    await this.rateLimit("learning_read", ip, user.id, 60, 120);
+    const now = this.clock();
+    const utcDay = Math.floor(now.getTime() / day);
+    const { page, featuredDaily, featuredWeekly, session, role } = await this.repository.transaction(async (tx) => {
+      const { user, session } = await requireApprovedUser(tx, token, now);
+      const paging = pagination(params, 50);
+      const [featuredDaily, featuredWeekly] = await Promise.all([
+        tx.featuredTopic("DAILY", utcDay), tx.featuredTopic("WEEKLY", Math.floor((utcDay + 3) / 7)),
+      ]);
+      const featuredIds = [featuredDaily, featuredWeekly].flatMap((card) => card ? [card.id] : []);
+      const page = await learningPage(tx, paging, true, featuredIds);
+      return { page, featuredDaily, featuredWeekly, session, role: user.role };
+    }, "snapshot");
+    if (role === "MEMBER") await this.touch(session, now);
+    return {
+      offset: page.offset, limit: page.limit, hasMore: page.hasMore,
+      featuredDaily: featuredDaily ? studentTopic(featuredDaily) : null,
+      featuredWeekly: featuredWeekly ? studentTopic(featuredWeekly) : null,
+      topics: page.topics.map(studentTopic),
+      phrases: page.phrases.map(({ id, category, phraseKo, phraseEn, pronunciationKo, pronunciationEn, exampleKo, exampleEn }) =>
+        ({ id, category, phraseKo, phraseEn, pronunciationKo, pronunciationEn, exampleKo, exampleEn })),
+      quizzes: page.quizzes.map(({ id, promptKo, promptEn, choices }) => ({ id, promptKo, promptEn, choices })),
+    };
+  }
+
+  async gradeQuiz(token: string | undefined, body: Record<string, unknown>, ip: string): Promise<QuizGrade> {
+    const { user } = await this.repository.transaction((tx) => requireApprovedUser(tx, token, this.clock()), "snapshot");
+    await this.rateLimit("learning_grade", ip, user.id, 60, 120);
+    const questionId = settingText(body.questionId, 128, true);
+    const selectedIndex = boundedInt(body.selectedIndex, 0, 3);
+    const now = this.clock();
+    const { grade, session, role } = await this.repository.transaction(async (tx) => {
+      const { user, session } = await requireApprovedUser(tx, token, now);
+      const question = await tx.learning.quizzes.find(questionId, true);
+      if (!question) fail(404, "LEARNING_NOT_FOUND");
+      if (selectedIndex >= question.choices.length) fail(400, "INVALID_INPUT");
+      const { correctIndex, explanationKo, explanationEn } = question;
+      return { grade: { questionId, correct: selectedIndex === correctIndex, correctIndex, explanationKo, explanationEn },
+        session, role: user.role };
+    }, "snapshot");
+    if (role === "MEMBER") await this.touch(session, now);
+    return grade;
+  }
+
+  async adminLearning(token: string | undefined, ip: string, params = new URLSearchParams()): Promise<AdminLearningCatalog> {
+    const adminId = await this.adminTransaction(token, async (_tx, admin) => admin.id);
+    await this.rateLimit("admin_learning_read", ip, adminId, 60, 120);
+    return this.adminTransaction(token, async (tx) => {
+      const page = await learningPage(tx, pagination(params, 20), false);
+      return { ...page, topics: page.topics.map(editorEntry), phrases: page.phrases.map(editorEntry),
+        quizzes: page.quizzes.map(editorEntry) };
+    });
+  }
+
+  async saveLearning<K extends LearningKind>(token: string | undefined, kind: K, body: Record<string, unknown>, ip: string) {
+    const adminId = await this.adminTransaction(token, async (_tx, admin) => admin.id);
+    await this.rateLimit("admin_learning_write", ip, adminId, 30, 90);
+    const id = body.id === undefined ? undefined : settingText(body.id, 128, true);
+    if (body.active !== undefined && typeof body.active !== "boolean") fail(400, "INVALID_INPUT");
+    const toggle = id !== undefined && typeof body.active === "boolean" &&
+      ![...Object.keys(learningFields[kind]), "cadence", "category", "choices", "correctIndex", "sortOrder"]
+        .some((key) => Object.hasOwn(body, key));
+    const content = toggle ? null : learningInputs[kind](body);
+    const sortOrder = body.sortOrder === undefined ? undefined : boundedInt(body.sortOrder, 0, 10_000);
+    const { context, action } = learningPolicy[kind];
+    const result = await this.adminTransaction(token, async (tx, admin, now) => {
+      const store = tx.learning[kind];
+      const current = id === undefined ? null : await store.find(id);
+      if (id !== undefined && !current) fail(404, "LEARNING_NOT_FOUND");
+      const active = typeof body.active === "boolean" ? body.active : current?.active ?? true;
+
+      const source = content ?? (active ? current : null);
+      if (source) {
+        const texts = Object.entries(source).flatMap(([key, value]) => {
+          if (Object.hasOwn(learningFields[kind], key) && typeof value === "string") return [value];
+          return kind === "quizzes" && key === "choices" ? value as string[] : [];
+        });
+        const keywords = (await tx.readSettings()).blockedKeywords;
+        const categories = [...new Set(texts.flatMap((value) => checkSafety(value, keywords).categories))];
+        if (categories.length) {
+          const { escalated } = await tx.recordSafetyFlag({ userId: admin.id, context, categories,
+            contentLength: texts.reduce((length, value) => length + value.length, 0), createdAt: now });
+          return { blocked: { categories, escalated } } as const;
+        }
+      }
+
+      const metadata = { active, updatedById: admin.id, updatedAt: now };
+      const saved = current ? await store.update(current.id, sortOrder === undefined ? metadata : { ...metadata, sortOrder }, content ?? undefined)
+        : content && await store.create(content, { ...metadata, sortOrder: sortOrder ?? 0, createdAt: now });
+      if (!saved) fail(404, "LEARNING_NOT_FOUND");
+      await tx.addAudit({ actorId: admin.id, targetUserId: admin.id, action, reason: "LEARNING_MANAGEMENT",
+        metadata: { learningId: saved.id, active }, createdAt: now });
+      return { saved: editorEntry(saved) } as const;
+    }, true);
+    if (result.blocked) throw new SafetyBlockedError(result.blocked.categories, result.blocked.escalated);
+    return result.saved;
   }
 
   async overview(token: string | undefined): Promise<AdminOverview> {

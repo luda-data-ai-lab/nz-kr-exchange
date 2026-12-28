@@ -170,3 +170,59 @@ model SafetyFlag {
   @@index([status, createdAt])
   @@index([createdAt])
 }
+
+model TopicCard {
+  id                String @id @default(cuid())
+  cadence           String
+  titleKo           String
+  titleEn           String
+  questionKo        String
+  questionEn        String
+  starterKo         String
+  starterEn         String
+  active            Boolean @default(true)
+  sortOrder         Int @default(0)
+  updatedById       String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([active, sortOrder, id])
+  @@index([sortOrder, id])
+}
+
+model PhraseCard {
+  id                String @id @default(cuid())
+  category          String
+  phraseKo          String
+  phraseEn          String
+  pronunciationKo   String
+  pronunciationEn   String
+  exampleKo         String
+  exampleEn         String
+  active            Boolean @default(true)
+  sortOrder         Int @default(0)
+  updatedById       String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([active, sortOrder, id])
+  @@index([sortOrder, id])
+}
+
+model QuizQuestion {
+  id                String @id @default(cuid())
+  promptKo          String
+  promptEn          String
+  choices           String[]
+  correctIndex      Int
+  explanationKo     String
+  explanationEn     String
+  active            Boolean @default(true)
+  sortOrder         Int @default(0)
+  updatedById       String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([active, sortOrder, id])
+  @@index([sortOrder, id])
+}

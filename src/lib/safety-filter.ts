@@ -1,7 +1,8 @@
 export const safetyCategories = ["url", "phone", "email", "messenger_id", "blocked_keyword"] as const;
 export type SafetyCategory = (typeof safetyCategories)[number];
 
-export type SafetyContext = "signup_nickname" | "safety_check" | "message" | "diary" | "comment" | "quiz";
+export type SafetyContext = "signup_nickname" | "safety_check" | "learning_topic" | "learning_phrase" | "learning_quiz" |
+  "message" | "diary" | "comment" | "quiz";
 export const safetyFlagStatuses = ["OPEN", "REVIEWED", "DISMISSED"] as const;
 export const safetyFlagFilters = ["open", "escalated", "reviewed", "dismissed", "all"] as const;
 export const safetyReviewStatuses = ["REVIEWED", "DISMISSED"] as const;

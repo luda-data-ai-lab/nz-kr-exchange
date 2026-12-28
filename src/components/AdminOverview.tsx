@@ -4,7 +4,7 @@ import type { AdminOverview as Overview, SafeUser } from "../lib/auth/public";
 import { useLocale } from "./LocaleProvider";
 
 export function AdminOverview({ initial, admin }: { initial: Overview; admin: SafeUser }) {
-  const { locale, messages: { auth: t, admin: a, profile: p, safety: s } } = useLocale();
+  const { locale, messages: { auth: t, admin: a, profile: p, safety: s, learning: l } } = useLocale();
   const auditNames: Record<string, string> = {
     APPROVE: t.approve, REJECT: t.reject, SUSPEND: t.suspend, TEMP_PASSWORD: t.tempPassword,
     REVOKE_SESSIONS: t.revokeSessions, MFA_VERIFIED: t.mfa, PASSWORD_CHANGED: t.changePassword,
@@ -12,6 +12,7 @@ export function AdminOverview({ initial, admin }: { initial: Overview; admin: Sa
     GROUP_CREATED: a.groupCreated, GROUP_MEMBER_ADDED: a.groupMemberAdded, GROUP_MEMBER_REMOVED: a.groupMemberRemoved,
     PROFILE_UPDATED: p.auditUpdated,
     SAFETY_FLAG_REVIEWED: s.auditReviewed,
+    TOPIC_CARD_SAVED: l.auditTopic, PHRASE_CARD_SAVED: l.auditPhrase, QUIZ_QUESTION_SAVED: l.auditQuiz,
   };
   const date = new Intl.DateTimeFormat(locale, {
     year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",

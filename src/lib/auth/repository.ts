@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Prisma, type AppSettings, type AuditLog, type Group, type GroupMembership, type InviteCode, type Profile,
   type SafetyFlag, type Session, type User } from "@prisma/client";
 import { getMode } from "../env";
+import type { LearningContent, LearningKind, TopicCadence } from "../learning";
 import { safetyFlagStatuses, type SafetyCategory, type SafetyContext, type SafetyFlagFilter,
   type SafetyReviewReason, type SafetyReviewStatus } from "../safety-filter";
 import { createAuthDatabase } from "./database";
@@ -21,6 +22,16 @@ type NewSafetyFlag = Pick<SafetyFlag, "userId" | "contentLength" | "createdAt"> 
   { context: SafetyContext; categories: SafetyCategory[] };
 type SafetyFlagRow = SafetyFlag & { user: Pick<User, "nickname" | "avatarPreset"> | null };
 type SafetyReview = { flagId: string; adminId: string; status: SafetyReviewStatus; reason: SafetyReviewReason | null; now: Date };
+type LearningWrite = { active: boolean; updatedById: string; updatedAt: Date };
+type LearningRow<T> = T & LearningWrite & { id: string; sortOrder: number; createdAt: Date };
+type LearningStore<T> = {
+  list(offset: number, limit: number, activeOnly: boolean, excludeIds?: string[]): Promise<LearningRow<T>[]>;
+  count(activeOnly: boolean, excludeIds?: string[]): Promise<number>;
+  find(id: string, activeOnly?: boolean): Promise<LearningRow<T> | null>;
+  create(content: T, metadata: LearningWrite & { sortOrder: number; createdAt: Date }): Promise<LearningRow<T>>;
+  update(id: string, metadata: LearningWrite & { sortOrder?: number }, content?: T): Promise<LearningRow<T>>;
+};
+const learningOrder = [{ sortOrder: "asc" as const }, { id: "asc" as const }];
 const safetyWindow = 24 * 60 * 60_000;
 const safetyCriteria: Record<SafetyFlagFilter, Partial<Pick<SafetyFlag, "status" | "escalated">>> = {
   open: { status: "OPEN" },
@@ -36,6 +47,8 @@ function matchesSafetyFilter(flag: SafetyFlag, filter: SafetyFlagFilter) {
 }
 
 export interface AuthTransaction {
+  learning: { [K in LearningKind]: LearningStore<LearningContent[K]> };
+  featuredTopic(cadence: TopicCadence, rotation: number): Promise<LearningRow<LearningContent["topics"]> | null>;
   userByNickname(nickname: string): Promise<User | null>;
   userById(id: string): Promise<User | null>;
   lockUser(id: string): Promise<void>;
@@ -81,6 +94,44 @@ export interface AuthRepository {
 }
 
 function prismaTransaction(db: Prisma.TransactionClient): AuthTransaction {
+  const learning: AuthTransaction["learning"] = {
+    topics: {
+      list: (offset, limit, activeOnly, excludeIds: string[] = []) => db.topicCard.findMany({
+        where: { active: activeOnly ? true : undefined, id: { notIn: excludeIds } },
+        skip: offset, take: limit, orderBy: learningOrder,
+      }),
+      count: (activeOnly, excludeIds: string[] = []) => db.topicCard.count({
+        where: { active: activeOnly ? true : undefined, id: { notIn: excludeIds } },
+      }),
+      find: (id, activeOnly) => db.topicCard.findUnique({ where: { id, active: activeOnly ? true : undefined } }),
+      create: (content, metadata) => db.topicCard.create({ data: { ...content, ...metadata } }),
+      update: (id, metadata, content) => db.topicCard.update({ where: { id }, data: { ...content, ...metadata } }),
+    },
+    phrases: {
+      list: (offset, limit, activeOnly, excludeIds = []) => db.phraseCard.findMany({
+        where: { active: activeOnly ? true : undefined, id: { notIn: excludeIds } },
+        skip: offset, take: limit, orderBy: learningOrder,
+      }),
+      count: (activeOnly, excludeIds = []) => db.phraseCard.count({
+        where: { active: activeOnly ? true : undefined, id: { notIn: excludeIds } },
+      }),
+      find: (id, activeOnly) => db.phraseCard.findUnique({ where: { id, active: activeOnly ? true : undefined } }),
+      create: (content, metadata) => db.phraseCard.create({ data: { ...content, ...metadata } }),
+      update: (id, metadata, content) => db.phraseCard.update({ where: { id }, data: { ...content, ...metadata } }),
+    },
+    quizzes: {
+      list: (offset, limit, activeOnly, excludeIds = []) => db.quizQuestion.findMany({
+        where: { active: activeOnly ? true : undefined, id: { notIn: excludeIds } },
+        skip: offset, take: limit, orderBy: learningOrder,
+      }),
+      count: (activeOnly, excludeIds = []) => db.quizQuestion.count({
+        where: { active: activeOnly ? true : undefined, id: { notIn: excludeIds } },
+      }),
+      find: (id, activeOnly) => db.quizQuestion.findUnique({ where: { id, active: activeOnly ? true : undefined } }),
+      create: (content, metadata) => db.quizQuestion.create({ data: { ...content, ...metadata } }),
+      update: (id, metadata, content) => db.quizQuestion.update({ where: { id }, data: { ...content, ...metadata } }),
+    },
+  };
   async function reserveAttempt(key: string, now: Date, windowMs: number, limit: number) {
     const expiresAt = new Date(now.getTime() + windowMs);
     await db.authRateLimit.createMany({ data: { key, count: 0, expiresAt }, skipDuplicates: true });
@@ -94,6 +145,12 @@ function prismaTransaction(db: Prisma.TransactionClient): AuthTransaction {
     return charged?.count ?? null;
   }
   return {
+    learning,
+    async featuredTopic(cadence, rotation) {
+      const where = { cadence, active: true };
+      const count = await db.topicCard.count({ where });
+      return count ? db.topicCard.findFirst({ where, skip: rotation % count, orderBy: learningOrder }) : null;
+    },
     userByNickname: (nickname) => db.user.findUnique({ where: { nickname } }),
     userById: (id) => db.user.findUnique({ where: { id } }),
     async lockUser(id) {
@@ -225,6 +282,7 @@ export class PrismaAuthRepository implements AuthRepository {
 }
 
 type MockState = {
+  learning: { [K in LearningKind]: LearningRow<LearningContent[K]>[] };
   users: User[];
   profiles: Profile[];
   invites: InviteCode[];
@@ -236,6 +294,34 @@ type MockState = {
   safetyFlags: SafetyFlag[];
   rates: Map<string, { count: number; expiresAt: Date }>;
 };
+
+function compareLearningRows(a: { id: string; sortOrder: number }, b: { id: string; sortOrder: number }) {
+  return a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+function mockLearningStore<T extends object>(rows: LearningRow<T>[]): LearningStore<T> {
+  const visible = (activeOnly: boolean, excludeIds: string[] = []) =>
+    rows.filter((row) => (!activeOnly || row.active) && !excludeIds.includes(row.id));
+  return {
+    async list(offset, limit, activeOnly, excludeIds) {
+      return visible(activeOnly, excludeIds)
+        .sort(compareLearningRows)
+        .slice(offset, offset + limit);
+    },
+    async count(activeOnly, excludeIds) { return visible(activeOnly, excludeIds).length; },
+    async find(id, activeOnly = false) { return visible(activeOnly).find((row) => row.id === id) ?? null; },
+    async create(content, metadata) {
+      const row = { ...content, ...metadata, id: randomUUID() };
+      rows.push(row);
+      return row;
+    },
+    async update(id, metadata, content) {
+      const row = rows.find((row) => row.id === id);
+      if (!row) throw new Error("Missing learning item.");
+      return Object.assign(row, content, metadata);
+    },
+  };
+}
 
 function mockTransaction(state: MockState): AuthTransaction {
   const recent = <T extends { createdAt: Date }>(records: T[]) =>
@@ -251,6 +337,15 @@ function mockTransaction(state: MockState): AuthTransaction {
     return ++previous.count;
   }
   return {
+    learning: {
+      topics: mockLearningStore<LearningContent["topics"]>(state.learning.topics),
+      phrases: mockLearningStore<LearningContent["phrases"]>(state.learning.phrases),
+      quizzes: mockLearningStore<LearningContent["quizzes"]>(state.learning.quizzes),
+    },
+    async featuredTopic(cadence, rotation) {
+      const topics = state.learning.topics.filter((row) => row.active && row.cadence === cadence).sort(compareLearningRows);
+      return topics.length ? topics[rotation % topics.length] ?? null : null;
+    },
     async userByNickname(nickname) { return state.users.find((user) => user.nickname === nickname) ?? null; },
     async userById(id) { return state.users.find((user) => user.id === id) ?? null; },
     async lockUser() {},
@@ -382,10 +477,11 @@ export class MockAuthRepository implements AuthRepository {
 
   constructor(seed: Promise<Pick<Awaited<ReturnType<typeof demoData>>, "users" | "inviteCode"> &
     Partial<Awaited<ReturnType<typeof demoData>>>> = demoData()) {
-    this.state = seed.then(({ users, inviteCode, group, memberships, settings }) => ({
+    this.state = seed.then(({ users, inviteCode, group, memberships, settings, learning }) => ({
       users, profiles: [], invites: [inviteCode], sessions: [], audit: [], safetyFlags: [], rates: new Map(),
       groups: group ? [group] : [], memberships: memberships ?? [],
       settings: settings ?? { ...defaultSettings, id: "default", updatedAt: new Date(), updatedById: null },
+      learning: learning ?? { topics: [], phrases: [], quizzes: [] },
     }));
   }
 

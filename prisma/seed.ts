@@ -8,7 +8,7 @@ validateDevelopmentSeed(process.env);
 async function seed() {
   const db = createAuthDatabase();
   try {
-    const { inviteCode, users, group, memberships, settings } = await demoData();
+    const { inviteCode, users, group, memberships, settings, learning } = await demoData();
     await db.$transaction(async (tx) => {
       await tx.inviteCode.upsert({ where: { id: inviteCode.id }, create: inviteCode, update: {} });
       for (const user of users) {
@@ -20,6 +20,9 @@ async function seed() {
         skipDuplicates: true,
       });
       await tx.appSettings.upsert({ where: { id: settings.id }, create: settings, update: {} });
+      await tx.topicCard.createMany({ data: learning.topics, skipDuplicates: true });
+      await tx.phraseCard.createMany({ data: learning.phrases, skipDuplicates: true });
+      await tx.quizQuestion.createMany({ data: learning.quizzes, skipDuplicates: true });
     });
   } finally {
     await db.$disconnect();
