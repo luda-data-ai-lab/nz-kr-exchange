@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { avatars } from "../lib/auth/public";
 import { safetyCategories, safetyFlagFilters, safetyReviewReasons, type SafetyCategory,
   type SafetyFlagFilter, type SafetyFlagPage } from "../lib/safety-filter";
+import { formatUtcMinute } from "../lib/time";
 import { authMessage, authRequest } from "./auth-client";
 import { primaryButton } from "./AuthForm";
 import { useLocale } from "./LocaleProvider";
@@ -11,7 +12,7 @@ import { useLocale } from "./LocaleProvider";
 const input = "min-w-0 w-full rounded-lg border border-slate-400 bg-white px-3 py-2";
 
 export function AdminSafetyQueue({ initial }: { initial: SafetyFlagPage }) {
-  const { locale, messages: { safety: t, auth: a } } = useLocale();
+  const { messages: { safety: t, auth: a } } = useLocale();
   const [queue, setQueue] = useState(initial);
   const [queueError, setQueueError] = useState("");
   const [queueBusy, setQueueBusy] = useState(false);
@@ -19,7 +20,6 @@ export function AdminSafetyQueue({ initial }: { initial: SafetyFlagPage }) {
   const [testError, setTestError] = useState("");
   const [testResult, setTestResult] = useState<SafetyCategory[] | null>(null);
   const { flags, filter, limit, offset, total } = queue;
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
 
   async function fetchQueue(nextFilter: SafetyFlagFilter, nextOffset: number): Promise<SafetyFlagPage> {
     const params = new URLSearchParams({ filter: nextFilter, offset: String(nextOffset), limit: String(limit) });
@@ -147,11 +147,11 @@ export function AdminSafetyQueue({ initial }: { initial: SafetyFlagPage }) {
                   {flag.escalated && <span className="rounded-full bg-red-100 px-2 py-1 text-xs font-semibold text-red-900">{t.escalated}</span>}
                 </div>
                 <p className="text-sm">{t.contexts[flag.context]} · {t.attempts}: {flag.attemptCount} · {t.length}: {flag.contentLength}
-                  {" · "}<time dateTime={flag.createdAt}>{date.format(new Date(flag.createdAt))} UTC</time>
+                  {" · "}<time dateTime={flag.createdAt}>{formatUtcMinute(flag.createdAt)}</time>
                 </p>
                 <div className="flex flex-wrap gap-2">{badges(flag.categories)}</div>
                 {flag.reviewedAt && <p className="text-sm">
-                  {t.reviewedAt}: <time dateTime={flag.reviewedAt}>{date.format(new Date(flag.reviewedAt))} UTC</time>
+                  {t.reviewedAt}: <time dateTime={flag.reviewedAt}>{formatUtcMinute(flag.reviewedAt)}</time>
                   {flag.reviewNote && <> · {t.reasons[flag.reviewNote]}</>}
                 </p>}
                 {flag.status === "OPEN" && (
