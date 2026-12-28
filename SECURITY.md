@@ -24,7 +24,7 @@
 - `/messages`와 `/diary`는 소속 그룹의 스레드·답장, 교환일기·응원·표현 교정 메모를 제공합니다. 그룹 외 열람·작성 권한을 관리자에게 별도로 부여하지 않습니다. 관리자 안전 플래그 큐는 기존의 전역 범위를 유지하지만 차단된 원문은 저장하지 않습니다.
 - 승인 회원은 소속 그룹의 다른 회원 글을 신고하거나 작성자를 차단할 수 있습니다. 신고·차단 알림과 당시 글의 사본은 MFA를 완료한 관리자만 `/admin/safety`에서 조회·처리합니다. 상세 범위는 6절과 같습니다.
 - 음성 답장은 기본 OFF이며, 켜면 승인 그룹 회원(관리자는 MFA 완료 후, 비밀번호 변경 필요 상태 제외)이 동일 출처에서 최대 30초, 1,048,576바이트의 클립을 보낼 수 있습니다. 새 전송을 끄더라도 기존 클립과 증거는 각 인가 범위에서 재생할 수 있습니다.
-- 앱 CSP는 기본·네트워크·폰트·폼 및 기본 URL 출처를 자체 사이트로 제한하고, 이미지에 `data:`, 미디어에 `blob:`을 추가로 허용하며, 플러그인과 프레임 포함을 거부합니다. Next.js App Router 하이드레이션과 스타일을 위해 스크립트와 스타일에 `'unsafe-inline'`을 허용합니다(논스 기반 정책은 아님). Permissions-Policy는 카메라·위치·결제·USB를 거부하고 마이크를 자체 출처에만 허용합니다. 앱의 HSTS는 운영 모드에서만 `max-age=31536000; includeSubDomains`로 제공하며 그 자체로 TLS를 구성하지는 않습니다.
+- 앱 CSP는 기본·네트워크·폰트·폼 및 기본 URL 출처를 자체 사이트로 제한하고, 이미지에 `data:`, 미디어에 `blob:`을 추가로 허용하며, 플러그인과 프레임 포함을 거부합니다. Next.js App Router 하이드레이션과 스타일을 위해 스크립트와 스타일에 `'unsafe-inline'`을 허용합니다(논스 기반 정책은 아님). `script-src`의 `'unsafe-eval'`은 개발 도구를 위해 비운영 모드에서만 허용하며 운영 모드에서는 허용하지 않습니다. Permissions-Policy는 카메라·위치·결제·USB를 거부하고 마이크를 자체 출처에만 허용합니다. 앱의 HSTS는 운영 모드에서만 `max-age=31536000; includeSubDomains`로 제공하며 그 자체로 TLS를 구성하지는 않습니다.
 
 ### Slice 10 이후 및 후속 범위
 
@@ -125,7 +125,7 @@
   - Slice 1 매뉴얼: React 기본 이스케이프 유지, `dangerouslySetInnerHTML` 금지, HTML 태그 렌더링 금지, 링크는 HTTP(S)만 허용.
 - **HTTP 보안 헤더** (Next.js 설정 및 운영 배포 확인):
   - Slice 9 앱은 `next.config.ts`에서 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`를 유지합니다.
-  - `Content-Security-Policy`는 기본 출처를 자체 사이트로 제한합니다. Next.js App Router 하이드레이션과 스타일 적용을 위해 `script-src`와 `style-src`에 `'unsafe-inline'`을 허용하므로 인라인 스크립트와 스타일을 차단하는 논스 기반의 엄격한 CSP는 아닙니다.
+  - `Content-Security-Policy`는 기본 출처를 자체 사이트로 제한합니다. Next.js App Router 하이드레이션과 스타일 적용을 위해 `script-src`와 `style-src`에 `'unsafe-inline'`을 허용하므로 인라인 스크립트와 스타일을 차단하는 논스 기반의 엄격한 CSP는 아닙니다. React 개발 도구가 사용하는 `'unsafe-eval'`은 `NODE_ENV !== "production"`일 때만 `script-src`에 추가하며 운영 정책에는 포함하지 않습니다.
   - `Permissions-Policy: camera=(), geolocation=(), payment=(), usb=(), microphone=(self)`로 마이크는 자체 출처에만 허용합니다. `Strict-Transport-Security: max-age=31536000; includeSubDomains`는 운영 모드(`NODE_ENV=production`)에서만 설정합니다.
   - Slice 10 배포 시 Nginx를 거친 운영 HTTPS 최종 응답에 위 헤더가 의도한 값으로 전달되는지 확인합니다.
 

@@ -24,9 +24,14 @@ it("keeps production browser restrictions and the existing security headers", as
   });
 });
 
-it("does not send HSTS in development and rejects mock production startup", async () => {
+it("allows eval in development scripts and does not send HSTS", async () => {
   vi.stubEnv("NODE_ENV", "development");
-  expect(await headers()).not.toHaveProperty("Strict-Transport-Security");
+  const development = await headers();
+  expect(development["Content-Security-Policy"]).toContain("script-src 'self' 'unsafe-inline' 'unsafe-eval';");
+  expect(development).not.toHaveProperty("Strict-Transport-Security");
+});
+
+it("rejects mock production startup", () => {
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("MOCK_MODE", "true");
   expect(() => config(PHASE_PRODUCTION_SERVER)).toThrow("MOCK_MODE must not be enabled in production.");
