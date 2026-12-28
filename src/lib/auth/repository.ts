@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Prisma, type AppSettings, type AuditLog, type Group, type GroupMembership, type InviteCode, type Profile,
   type SafetyFlag, type Session, type User } from "@prisma/client";
 import { getMode } from "../env";
-import type { LearningContent, LearningKind } from "../learning";
+import type { LearningContent, LearningKind, TopicCadence } from "../learning";
 import { safetyFlagStatuses, type SafetyCategory, type SafetyContext, type SafetyFlagFilter,
   type SafetyReviewReason, type SafetyReviewStatus } from "../safety-filter";
 import { createAuthDatabase } from "./database";
@@ -48,6 +48,7 @@ function matchesSafetyFilter(flag: SafetyFlag, filter: SafetyFlagFilter) {
 
 export interface AuthTransaction {
   learning: { [K in LearningKind]: LearningStore<LearningContent[K]> };
+  featuredTopic(cadence: TopicCadence, rotation: number): Promise<LearningRow<LearningContent["topics"]> | null>;
   userByNickname(nickname: string): Promise<User | null>;
   userById(id: string): Promise<User | null>;
   lockUser(id: string): Promise<void>;
@@ -136,6 +137,11 @@ function prismaTransaction(db: Prisma.TransactionClient): AuthTransaction {
   }
   return {
     learning,
+    async featuredTopic(cadence, rotation) {
+      const where = { cadence, active: true };
+      const count = await db.topicCard.count({ where });
+      return count ? db.topicCard.findFirst({ where, skip: rotation % count, orderBy: learningOrder }) : null;
+    },
     userByNickname: (nickname) => db.user.findUnique({ where: { nickname } }),
     userById: (id) => db.user.findUnique({ where: { id } }),
     async lockUser(id) {
@@ -280,12 +286,16 @@ type MockState = {
   rates: Map<string, { count: number; expiresAt: Date }>;
 };
 
+function compareLearningRows(a: { id: string; sortOrder: number }, b: { id: string; sortOrder: number }) {
+  return a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
 function mockLearningStore<T extends object>(rows: LearningRow<T>[]): LearningStore<T> {
   const visible = (activeOnly: boolean) => rows.filter((row) => !activeOnly || row.active);
   return {
     async list(offset, limit, activeOnly) {
       return visible(activeOnly)
-        .sort((a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .sort(compareLearningRows)
         .slice(offset, offset + limit);
     },
     async count(activeOnly) { return visible(activeOnly).length; },
@@ -321,6 +331,10 @@ function mockTransaction(state: MockState): AuthTransaction {
       topics: mockLearningStore<LearningContent["topics"]>(state.learning.topics),
       phrases: mockLearningStore<LearningContent["phrases"]>(state.learning.phrases),
       quizzes: mockLearningStore<LearningContent["quizzes"]>(state.learning.quizzes),
+    },
+    async featuredTopic(cadence, rotation) {
+      const topics = state.learning.topics.filter((row) => row.active && row.cadence === cadence).sort(compareLearningRows);
+      return topics.length ? topics[rotation % topics.length] ?? null : null;
     },
     async userByNickname(nickname) { return state.users.find((user) => user.nickname === nickname) ?? null; },
     async userById(id) { return state.users.find((user) => user.id === id) ?? null; },

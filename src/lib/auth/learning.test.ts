@@ -118,11 +118,33 @@ describe("student catalog and grading", () => {
     expect(catalog.quizzes).toHaveLength(2);
     for (const question of catalog.quizzes) expect(Object.keys(question).sort()).toEqual(["choices", "id", "promptEn", "promptKo"]);
     expect(JSON.stringify(catalog)).not.toContain("updatedById");
-    expect(catalog.topicRotation).toMatchObject({ DAILY: expect.any(Number), WEEKLY: expect.any(Number) });
+    expect(catalog.featuredDaily).toMatchObject({ cadence: "DAILY" });
+    expect(catalog.featuredWeekly).toMatchObject({ cadence: "WEEKLY" });
     now = new Date(now.getTime() + 60_000);
-    expect((await readCatalog("member")).topicRotation).toEqual({
-      DAILY: catalog.topicRotation.DAILY + 1, WEEKLY: catalog.topicRotation.WEEKLY + 1,
+    const monday = await readCatalog("member");
+    expect(monday.featuredDaily.id).not.toBe(catalog.featuredDaily.id);
+    expect(monday.featuredWeekly.id).not.toBe(catalog.featuredWeekly.id);
+  });
+
+  it("features an active weekly card even when the first topic page contains only daily cards", async () => {
+    await repository.transaction(async (tx) => {
+      const metadata = { active: true, updatedById: accounts.admin, updatedAt: now };
+      for (const row of demo.learning.topics.filter(({ cadence }) => cadence === "WEEKLY")) {
+        await tx.learning.topics.update(row.id, { ...metadata, sortOrder: 200 });
+      }
+      for (let i = 0; i < 50; i++) await tx.learning.topics.create(topic, { ...metadata, sortOrder: i, createdAt: now });
     });
+    const firstPage = async () => (await read(request(path, "member"))).json();
+    const first = await firstPage();
+    expect(first.topics).toHaveLength(50);
+    expect(first.topics.every(({ cadence }: { cadence: string }) => cadence === "DAILY")).toBe(true);
+    expect(first.featuredWeekly).toMatchObject({ cadence: "WEEKLY" });
+    await repository.transaction(async (tx) => {
+      for (const row of demo.learning.topics.filter(({ cadence }) => cadence === "WEEKLY")) {
+        await tx.learning.topics.update(row.id, { active: false, updatedById: accounts.admin, updatedAt: now });
+      }
+    });
+    expect((await firstPage()).featuredWeekly).toBeNull();
   });
 
   it("bounds pages at the server, with stable ordering and an empty end page", async () => {

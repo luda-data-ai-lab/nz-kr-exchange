@@ -2,6 +2,7 @@ export const learningKinds = ["topics", "phrases", "quizzes"] as const;
 export type LearningKind = (typeof learningKinds)[number];
 
 export const topicCadences = ["DAILY", "WEEKLY"] as const;
+export type TopicCadence = (typeof topicCadences)[number];
 export const phraseCategories = ["GREETING", "DAILY", "SCHOOL", "CULTURE", "ENCOURAGEMENT"] as const;
 
 export const learningFields = {
@@ -19,13 +20,15 @@ export type LearningContent = {
 };
 
 type StudentQuiz = Pick<LearningContent["quizzes"], "promptKo" | "promptEn" | "choices">;
+export type StudentTopic = LearningContent["topics"] & { id: string };
 export type LearningEditorEntry<K extends LearningKind> = LearningContent[K] & {
   id: string; active: boolean; sortOrder: number;
 };
 type Page<T> = T & { offset: number; limit: number; hasMore: Record<LearningKind, boolean> };
 export type LearningCatalog = Page<{
-  topicRotation: Record<(typeof topicCadences)[number], number>;
-  topics: (LearningContent["topics"] & { id: string })[];
+  featuredDaily: StudentTopic | null;
+  featuredWeekly: StudentTopic | null;
+  topics: StudentTopic[];
   phrases: (LearningContent["phrases"] & { id: string })[];
   quizzes: (StudentQuiz & { id: string })[];
 }>;

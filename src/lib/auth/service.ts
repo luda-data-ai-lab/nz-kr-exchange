@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { AppSettings, AuditLog, Group, InviteCode, Profile, Session, User } from "@prisma/client";
 import { learningFields, maxChoiceLength, phraseCategories, topicCadences, type AdminLearningCatalog, type LearningCatalog,
-  type LearningContent, type LearningKind, type QuizGrade } from "../learning";
+  type LearningContent, type LearningKind, type QuizGrade, type StudentTopic } from "../learning";
 import { interestPresets, languageLevels, languages, timeZones, type OwnProfile, type ProfileSettings } from "../profile";
 import { checkSafety, safetyFlagFilters, safetyReviewReasons, safetyReviewStatuses,
   type SafetyCategory, type SafetyContext, type SafetyFlagEntry, type SafetyFlagPage } from "../safety-filter";
@@ -141,6 +141,10 @@ async function learningPage(tx: AuthTransaction, params: URLSearchParams, active
   ]);
   return { topics: topicRows, phrases: phraseRows, quizzes: quizRows, offset, limit,
     hasMore: { topics: offset + limit < topicCount, phrases: offset + limit < phraseCount, quizzes: offset + limit < quizCount } };
+}
+
+function studentTopic({ id, cadence, titleKo, titleEn, questionKo, questionEn, starterKo, starterEn }: StudentTopic): StudentTopic {
+  return { id, cadence, titleKo, titleEn, questionKo, questionEn, starterKo, starterEn };
 }
 
 function copyLearningText<K extends string>(fields: Record<K, number>, body: Record<string, unknown>) {
@@ -470,17 +474,20 @@ export class AuthService {
     const { user } = await this.repository.transaction((tx) => requireApprovedUser(tx, token, this.clock()), "snapshot");
     await this.rateLimit("learning_read", ip, user.id, 60, 120);
     const now = this.clock();
-    const { page, session, role } = await this.repository.transaction(async (tx) => {
+    const utcDay = Math.floor(now.getTime() / day);
+    const { page, featuredDaily, featuredWeekly, session, role } = await this.repository.transaction(async (tx) => {
       const { user, session } = await requireApprovedUser(tx, token, now);
-      return { page: await learningPage(tx, params, true), session, role: user.role };
+      const [page, featuredDaily, featuredWeekly] = await Promise.all([
+        learningPage(tx, params, true), tx.featuredTopic("DAILY", utcDay), tx.featuredTopic("WEEKLY", Math.floor((utcDay + 3) / 7)),
+      ]);
+      return { page, featuredDaily, featuredWeekly, session, role: user.role };
     }, "snapshot");
     if (role === "MEMBER") await this.touch(session, now);
-    const utcDay = Math.floor(now.getTime() / day);
     return {
       offset: page.offset, limit: page.limit, hasMore: page.hasMore,
-      topicRotation: { DAILY: utcDay, WEEKLY: Math.floor((utcDay + 3) / 7) },
-      topics: page.topics.map(({ id, cadence, titleKo, titleEn, questionKo, questionEn, starterKo, starterEn }) =>
-        ({ id, cadence, titleKo, titleEn, questionKo, questionEn, starterKo, starterEn })),
+      featuredDaily: featuredDaily ? studentTopic(featuredDaily) : null,
+      featuredWeekly: featuredWeekly ? studentTopic(featuredWeekly) : null,
+      topics: page.topics.map(studentTopic),
       phrases: page.phrases.map(({ id, category, phraseKo, phraseEn, pronunciationKo, pronunciationEn, exampleKo, exampleEn }) =>
         ({ id, category, phraseKo, phraseEn, pronunciationKo, pronunciationEn, exampleKo, exampleEn })),
       quizzes: page.quizzes.map(({ id, promptKo, promptEn, choices }) => ({ id, promptKo, promptEn, choices })),

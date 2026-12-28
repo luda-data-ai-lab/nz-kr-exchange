@@ -140,6 +140,8 @@ live("PostgreSQL 17 authentication concurrency (disposable seeded DB)", () => {
     const adminLearningPath = "/api/admin/learning";
     const seeded = await (await call(learningPath, { cookie: memberCookie })).json();
     expect(seeded).toMatchObject({ limit: 50, topics: expect.any(Array), phrases: expect.any(Array), quizzes: expect.any(Array) });
+    expect(seeded.featuredDaily).toMatchObject({ cadence: "DAILY" });
+    expect(seeded.featuredWeekly).toMatchObject({ cadence: "WEEKLY" });
     expect(seeded.quizzes.length).toBeGreaterThan(0);
     expect(Object.keys(seeded.quizzes[0]).sort()).toEqual(["choices", "id", "promptEn", "promptKo"]);
     expect((await call(adminLearningPath, { cookie: memberCookie })).status).toBe(403);

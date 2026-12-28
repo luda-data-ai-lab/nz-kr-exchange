@@ -56,8 +56,7 @@ export function LearningHub() {
         {catalog[kind].length === 0 && <p role="status">{t.empty}</p>}
         {kind === "topics" && topicCadences.map((cadence) => {
           const cards = catalog.topics.filter((card) => card.cadence === cadence);
-          const featuredIndex = catalog.offset === 0 && cards.length ? catalog.topicRotation[cadence] % cards.length : -1;
-          const featured = cards[featuredIndex];
+          const featured = catalog.offset === 0 && (cadence === "DAILY" ? catalog.featuredDaily : catalog.featuredWeekly);
           const ordered = featured ? [featured, ...cards.filter(({ id }) => id !== featured.id)] : cards;
           return ordered.length > 0 && <section key={cadence} className="space-y-3">
             <h3 className="font-semibold text-teal-950">{t.cadences[cadence]}</h3>
