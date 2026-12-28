@@ -34,12 +34,30 @@ export async function readVoiceForm(request: NextRequest) {
   }
 }
 
-export function voiceResponse({ audioData, mimeType }: { audioData: Uint8Array; mimeType: string }) {
-  return new NextResponse(new Uint8Array(audioData), { headers: {
+export function voiceResponse({ audioData, mimeType }: { audioData: Uint8Array; mimeType: string }, range: string | null) {
+  const total = audioData.byteLength;
+  const headers = new Headers({
     "Content-Type": mimeType,
     "Content-Disposition": "inline",
-    "Content-Length": String(audioData.byteLength),
+    "Accept-Ranges": "bytes",
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
-  } });
+  });
+  if (range === null) {
+    headers.set("Content-Length", String(total));
+    return new NextResponse(new Uint8Array(audioData), { headers });
+  }
+
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(range);
+  if (match && (match[1] || match[2])) {
+    const start = match[1] ? Number(match[1]) : Math.max(0, total - Number(match[2]));
+    const end = match[1] && match[2] ? Math.min(total - 1, Number(match[2])) : total - 1;
+    if (start <= end) {
+      headers.set("Content-Range", `bytes ${start}-${end}/${total}`);
+      headers.set("Content-Length", String(end - start + 1));
+      return new NextResponse(new Uint8Array(audioData.subarray(start, end + 1)), { status: 206, headers });
+    }
+  }
+  headers.set("Content-Range", `bytes */${total}`);
+  return new NextResponse(null, { status: 416, headers });
 }

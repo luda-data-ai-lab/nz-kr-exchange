@@ -6,5 +6,5 @@ import { voiceResponse } from "../../../../lib/auth/voice-http";
 export function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   return authRoute(request, async () => voiceResponse(await authService().voice(
     requestToken(request), clientIp(request), (await params).id,
-  )), true);
+  ), request.headers.get("range")), true);
 }

@@ -57,8 +57,9 @@ function clip(body?: string, bytes = wav, mime = "audio/wav") {
   return data;
 }
 
-function request(path: string, account?: Account, body?: FormData | object, source = origin) {
+function request(path: string, account?: Account, body?: FormData | object, source = origin, range?: string) {
   const headers = new Headers({ origin: source, "x-real-ip": "192.0.2.10" });
+  if (range !== undefined) headers.set("range", range);
   if (account) headers.set("cookie", `nzkr_session=${tokens[account]}`);
   if (body && !(body instanceof FormData)) headers.set("content-type", "application/json");
   return new NextRequest(origin + path, { headers, method: body ? "POST" : "GET",
@@ -67,9 +68,33 @@ function request(path: string, account?: Account, body?: FormData | object, sour
 
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 const publish = (account?: Account, form = clip(), source = origin) => upload(request("/api/voice", account, form, source));
-const listen = (id: string, account?: Account, source = origin) => play(request(`/api/voice/${id}`, account, undefined, source), params(id));
-const proof = (id: string, account?: Account, source = origin) =>
-  evidence(request(`/api/admin/safety/reports/${id}/voice`, account, undefined, source), params(id));
+const listen = (id: string, account?: Account, source = origin, range?: string) =>
+  play(request(`/api/voice/${id}`, account, undefined, source, range), params(id));
+const proof = (id: string, account?: Account, source = origin, range?: string) =>
+  evidence(request(`/api/admin/safety/reports/${id}/voice`, account, undefined, source, range), params(id));
+
+it("serves single ranges only after authorizing clip playback", async () => {
+  await setVoice(true);
+  const { message } = await (await publish("sender")).json();
+  const id = message.voiceClip.id;
+  expect((await listen(id, "outside", origin, "bytes=0-1")).status).toBe(403);
+  for (const [range, start, end] of [
+    ["bytes=0-1", 0, 1], ["bytes=0-", 0, wav.length - 1], ["bytes=-2", wav.length - 2, wav.length - 1],
+  ] as const) {
+    const response = await listen(id, "reader", origin, range);
+    expect(response.status).toBe(206);
+    expect(response.headers.get("accept-ranges")).toBe("bytes");
+    expect(response.headers.get("content-range")).toBe(`bytes ${start}-${end}/${wav.length}`);
+    expect(response.headers.get("content-length")).toBe(String(end - start + 1));
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(wav.subarray(start, end + 1));
+  }
+  for (const range of ["bytes=garbage", "bytes=2-1", `bytes=${wav.length}-`]) {
+    const response = await listen(id, "reader", origin, range);
+    expect(response.status).toBe(416);
+    expect(response.headers.get("content-range")).toBe(`bytes */${wav.length}`);
+    expect(await response.text()).toBe("");
+  }
+});
 
 it("requires enabled uploads, same origin, approved membership and administrator MFA", async () => {
   expect((await publish("sender")).status).toBe(403);
@@ -131,6 +156,7 @@ it("enforces clip and thread blocks both ways, and isolates immutable report aud
   expect((await listen("missing", "reader")).status).toBe(404);
   const audio = await listen(id, "reader");
   expect(audio.status).toBe(200);
+  expect(audio.headers.get("accept-ranges")).toBe("bytes");
   expect(audio.headers.get("content-type")).toBe("audio/wav");
   expect(audio.headers.get("content-disposition")).toBe("inline");
   expect(audio.headers.get("cache-control")).toBe("private, no-store");
@@ -159,8 +185,13 @@ it("enforces clip and thread blocks both ways, and isolates immutable report aud
     const response = await proof(item.id, "admin");
     expect(response.status).toBe(200);
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(wav);
+    expect((await proof(item.id, "reader", origin, "bytes=0-1")).status).toBe(403);
+    const partial = await proof(item.id, "admin", origin, "bytes=0-1");
+    expect(partial.status).toBe(206);
+    expect(partial.headers.get("content-range")).toBe(`bytes 0-1/${wav.length}`);
+    expect(new Uint8Array(await partial.arrayBuffer())).toEqual(wav.subarray(0, 2));
   }
   expect((await proof("missing", "admin")).status).toBe(404);
   const audit = await repository.transaction((tx) => tx.recentAudit());
-  expect(audit.filter(({ action }) => action === "SAFETY_REPORT_VOICE_VIEWED")).toHaveLength(2);
+  expect(audit.filter(({ action }) => action === "SAFETY_REPORT_VOICE_VIEWED")).toHaveLength(4);
 });
