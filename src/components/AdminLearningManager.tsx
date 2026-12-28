@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { learningFields, maxChoiceLength, phraseCategories, topicCadences,
   type AdminLearningCatalog, type LearningKind } from "../lib/learning";
-import { editorAfterToggle, type EditorEntry, type LearningEditorState } from "../lib/learning-editor";
+import { editorAfterToggle, quizDraft, type EditorEntry, type LearningEditorState } from "../lib/learning-editor";
 import { authMessage, authRequest } from "./auth-client";
 import { LearningPagination, LearningSections, learningButton, learningCard, useLearningCatalog } from "./LearningControls";
 import { useLocale } from "./LocaleProvider";
@@ -22,8 +22,7 @@ function LearningEditor({ kind, entry, active, onActiveChange, onSave, busy }: {
 }) {
   const { messages: { learning: t } } = useLocale();
   const quiz = entry && "choices" in entry ? entry : undefined;
-  const [choiceCount, setChoiceCount] = useState(quiz?.choices.length ?? 2);
-  const [correctIndex, setCorrectIndex] = useState(quiz?.correctIndex ?? 0);
+  const [{ choices, correctIndex }, setQuiz] = useState(() => quizDraft(quiz?.choices ?? ["", ""], quiz?.correctIndex ?? null));
   const fields = Object.keys(learningFields[kind]) as (keyof typeof t.fields)[];
 
   function save(event: FormEvent<HTMLFormElement>) {
@@ -35,7 +34,8 @@ function LearningEditor({ kind, entry, active, onActiveChange, onSave, busy }: {
     payload.active = fields.has("active");
     payload.sortOrder = Number(fields.get("sortOrder"));
     if (kind === "quizzes") {
-      payload.choices = fields.getAll("choice");
+      if (correctIndex === null) return;
+      payload.choices = choices;
       payload.correctIndex = correctIndex;
     }
     onSave(payload);
@@ -67,23 +67,35 @@ function LearningEditor({ kind, entry, active, onActiveChange, onSave, busy }: {
         </div>
         {kind === "quizzes" && <div className="grid gap-3">
           <label className="grid gap-1">{t.choiceCount}
-            <select className={input} value={choiceCount} onChange={(event) => {
+            <select className={input} value={choices.length} onChange={(event) => {
               const count = Number(event.target.value);
-              setChoiceCount(count);
-              setCorrectIndex((index) => index < count ? index : 0);
+              setQuiz((current) => quizDraft(
+                Array.from({ length: count }, (_, index) => current.choices[index] ?? ""), current.correctIndex,
+              ));
             }}>
               {[2, 3, 4].map((count) => <option key={count} value={count}>{count}</option>)}
             </select>
           </label>
-          {Array.from({ length: choiceCount }, (_, index) => (
+          {choices.map((choice, index) => (
             <label key={index} className="grid gap-1">{t.choice} {index + 1}
               <input className={input} name="choice" maxLength={maxChoiceLength} autoComplete="off" required
-                defaultValue={quiz?.choices[index]} />
+                value={choice} onChange={(event) => {
+                  const value = event.target.value;
+                  setQuiz((current) => quizDraft(
+                    current.choices.map((text, position) => index === position ? value : text), current.correctIndex,
+                  ));
+                }} />
             </label>
           ))}
           <label className="grid gap-1">{t.correctAnswer}
-            <select className={input} value={correctIndex} onChange={(event) => setCorrectIndex(Number(event.target.value))}>
-              {Array.from({ length: choiceCount }, (_, index) => <option key={index} value={index}>{t.choice} {index + 1}</option>)}
+            <select className={input} value={correctIndex ?? ""} required onChange={(event) => {
+              const value = event.target.value;
+              setQuiz((current) => quizDraft(current.choices, value === "" ? null : Number(value)));
+            }}>
+              <option value="">{t.chooseCorrectAnswer}</option>
+              {choices.map((choice, index) => (
+                <option key={index} value={index} disabled={!choice.trim()}>{t.choice} {index + 1}</option>
+              ))}
             </select>
           </label>
         </div>}
@@ -93,7 +105,8 @@ function LearningEditor({ kind, entry, active, onActiveChange, onSave, busy }: {
         <label className="flex items-center gap-2">
           <input type="checkbox" name="active" checked={active} onChange={(event) => onActiveChange(event.target.checked)} />{t.active}
         </label>
-        <button className={`${learningButton} justify-self-start`} type="submit">{t.save}</button>
+        <button className={`${learningButton} justify-self-start`} type="submit"
+          disabled={kind === "quizzes" && correctIndex === null}>{t.save}</button>
       </fieldset>
     </form>
   );

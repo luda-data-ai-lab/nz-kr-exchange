@@ -159,6 +159,7 @@
     "correct": "Correct!",
     "incorrect": "Not quite",
     "correctAnswer": "Correct answer",
+    "chooseCorrectAnswer": "Select a non-empty choice as the correct answer",
     "adminTitle": "Manage learning content",
     "adminDescription": "Create and edit the shared learning catalog. Only active items are available to members.",
     "editorHelp": "Use safe, fictional examples. Never include real names, school names, personal details or external links.",
