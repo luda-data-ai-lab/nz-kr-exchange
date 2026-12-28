@@ -64,9 +64,9 @@ export function DiaryHub() {
         <ExchangeByline author={entry.author} timestamp={entry.createdAt} />
         <p className="whitespace-pre-wrap" lang={entry.language}>{entry.body}</p>
         {entry.author.nickname !== view.viewer && <SafetyActions targetType="ENTRY" targetId={entry.id}
-          author={entry.author.nickname} blocked={state.reset} />}
+          author={entry.author.nickname} blocked={state.refresh} />}
         {discussion?.entry.id !== entry.id && <>
-          <DiaryNotes notes={entry.notes} viewer={view.viewer} blocked={state.reset} />
+          <DiaryNotes notes={entry.notes} viewer={view.viewer} blocked={state.refresh} />
           <button className={exchangeButton} type="button" onClick={() => state.detail(entry.id)}>{t.openNotes}</button>
         </>}
       </article>)}
@@ -75,10 +75,10 @@ export function DiaryHub() {
     {discussion && <section className="space-y-3">
       <h2 className="text-xl font-bold">{t.notes} · <span lang={discussion.entry.language}>{discussion.entry.title}</span></h2>
       <button type="button" className={exchangeButton} onClick={() => state.detail()}>{t.closeNotes}</button>
-      <DiaryNotes notes={discussion.notes} viewer={view?.viewer} blocked={state.reset} />
+      <DiaryNotes notes={discussion.notes} viewer={view?.viewer} blocked={state.refresh} />
       <ExchangePagination page={discussion.notes} change={(offset) => state.detail(discussion.entry.id, offset)} label={t.notes} />
       <NoteForm key={discussion.entry.id} entryId={discussion.entry.id} saved={() => state.saved(discussion.entry.id)} />
     </section>}
-    <BlockedMembers changed={state.reset} />
+    <BlockedMembers changed={state.refresh} version={view} />
   </ExchangeLayout>;
 }

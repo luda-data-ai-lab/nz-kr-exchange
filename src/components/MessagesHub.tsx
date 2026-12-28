@@ -22,7 +22,7 @@ export function MessagesHub() {
 
   function actions(targetType: "THREAD" | "MESSAGE", targetId: string, author: string) {
     return author !== view?.viewer &&
-      <SafetyActions targetType={targetType} targetId={targetId} author={author} blocked={state.reset} />;
+      <SafetyActions targetType={targetType} targetId={targetId} author={author} blocked={state.refresh} />;
   }
 
   function editDraft(field: keyof typeof emptyDraft, value: string) {
@@ -68,6 +68,6 @@ export function MessagesHub() {
         <ExchangeField name="body" label={t.replyField} maxLength={exchangeLengths.body} multiline />
       </ExchangeForm>
     </section>}
-    <BlockedMembers changed={state.reset} />
+    <BlockedMembers changed={state.refresh} version={view} />
   </ExchangeLayout>;
 }

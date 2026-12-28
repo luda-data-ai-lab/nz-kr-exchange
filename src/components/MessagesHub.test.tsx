@@ -150,3 +150,43 @@ it("clears a draft only after successfully starting the new thread", async () =>
   expect(container.textContent).toContain("Reply to My new topic");
   expect(draftValues()).toEqual({ title: "", body: "" });
 });
+
+it("keeps unsent drafts while blocking and closes only a conversation that becomes hidden", async () => {
+  let blocked = false;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/blocks") {
+      blocked = true;
+      return Response.json({ ok: true }, { status: 201 });
+    }
+    const id = new URL(url, "http://localhost").searchParams.get("threadId");
+    if (blocked && id === second.id) return Response.json({ error: "FORBIDDEN" }, { status: 403 });
+    return Response.json(id ? detail(id === first.id ? first : second) : initial);
+  }));
+
+  async function block() {
+    const toggle = [...container.querySelectorAll("button")].find((item) => item.textContent === "Block")!;
+    await act(() => toggle.click());
+    await act(() => button("Block this member").click());
+  }
+
+  await render();
+  await act(() => button(first.title).click());
+  const { title } = fields();
+  await act(() => type(title, draft.title));
+  const reply = container.querySelectorAll("textarea")[1];
+  await act(() => type(reply, "Unsent reply"));
+  await block();
+  expect(title.isConnected).toBe(true);
+  expect(title.value).toBe(draft.title);
+  expect(reply.isConnected).toBe(true);
+  expect(reply.value).toBe("Unsent reply");
+
+  blocked = false;
+  await act(() => button(second.title).click());
+  const { title: newTitle } = fields();
+  await block();
+  expect(newTitle.isConnected).toBe(true);
+  expect(newTitle.value).toBe(draft.title);
+  expect(container.textContent).not.toContain(`Reply to ${second.title}`);
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+});

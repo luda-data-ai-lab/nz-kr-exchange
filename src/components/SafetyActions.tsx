@@ -66,7 +66,7 @@ export function SafetyActions({ targetType, targetId, author, blocked }:
   </div>;
 }
 
-export function BlockedMembers({ changed }: { changed: () => void }) {
+export function BlockedMembers({ changed, version }: { changed: () => void; version: unknown }) {
   const { messages: { reports: t, exchange: e, auth: a } } = useLocale();
   const [request, setRequest] = useState<{ offset: number }>();
   const [list, setList] = useState<BlockList>();
@@ -91,7 +91,7 @@ export function BlockedMembers({ changed }: { changed: () => void }) {
     }
     void load(request.offset);
     return () => controller.abort();
-  }, [request]);
+  }, [request, version]);
 
   async function unblock(id: string) {
     setBusy(true);
