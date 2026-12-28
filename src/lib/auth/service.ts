@@ -154,6 +154,8 @@ const learningInputs: { [K in LearningKind]: (body: Record<string, unknown>) => 
   quizzes: (body) => {
     if (!Array.isArray(body.choices) || body.choices.length < 2 || body.choices.length > 4) fail(400, "INVALID_INPUT");
     const choices = Array.from(body.choices, (choice) => settingText(choice, maxChoiceLength, true));
+    const normalized = choices.map((choice) => choice.normalize("NFKC").trim().toLowerCase());
+    if (new Set(normalized).size !== choices.length) fail(400, "DUPLICATE_QUIZ_CHOICES");
     const correctIndex = boundedInt(body.correctIndex, 0, choices.length - 1);
     return { ...copyLearningText(learningFields.quizzes, body), choices, correctIndex };
   },

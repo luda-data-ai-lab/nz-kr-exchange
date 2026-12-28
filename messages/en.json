@@ -289,6 +289,7 @@
       "SUSPENDED": "Suspended"
     },
     "errors": {
+      "DUPLICATE_QUIZ_CHOICES": "Each quiz choice must be different.",
       "LEARNING_NOT_FOUND": "This learning item is no longer available.",
       "SIGNUPS_PAUSED": "New signups are temporarily paused.",
       "SETTINGS_CONFLICT": "Settings changed since you opened this page. Reload it and reapply your changes.",
