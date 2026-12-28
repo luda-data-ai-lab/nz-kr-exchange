@@ -10,7 +10,7 @@ describe("content safety filter", () => {
     ["url", "example . com"],
     ["url", "example. com"],
     ["url", "example. nz"],
-    ["url", "example. COM"],
+    ["url", "example. online"],
     ["url", "example . NZ"],
     ["url", "EXAMPLE.NZ"],
     ["url", "example.nz"],
@@ -72,7 +72,7 @@ describe("content safety filter", () => {
   });
 
   it.each(["", "Hello. How are you?", "Ready. To start, take a breath.", "I instantly liked it.",
-    "Auckland. NZ is beautiful.", "Seoul. KR is fun.",
+    "Auckland. NZ is beautiful.", "Seoul. KR is fun.", "Hello. Online classes are fun.", "Hello. Dev tools are useful.",
     "안녕하세요. 저는 음악을 좋아해요.", "내일 오전 9:30에 만나자.", "Class starts on 12/03."])("allows ordinary input %s", (input) => {
     expect(checkSafety(input)).toEqual({ allowed: true, categories: [], matchedRules: [] });
   });

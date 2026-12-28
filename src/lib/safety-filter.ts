@@ -34,7 +34,7 @@ const tlds = "com net org kr nz io gg tv xyz ly gl app dev edu gov info biz onli
 const anyCase = (value: string) => [...value].map((char) => `[${char}${char.toUpperCase()}]`).join("");
 const label = String.raw`[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?`;
 const domainTld = tlds.map(anyCase).join("|");
-const afterSpaceTld = tlds.map((tld) => tld.length === 2 ? tld : anyCase(tld)).join("|");
+const afterSpaceTld = tlds.join("|");
 const domain = String.raw`${label}(?:\s*\.\s*${label}){0,7}(?:(?:\s+\.\s*|\.)(?:${domainTld})|\.\s+(?:${afterSpaceTld}))(?![a-zA-Z0-9_-])`;
 const bareDomain = new RegExp(`(?<![a-zA-Z0-9_-])${domain}`, "u");
 const email = new RegExp(String.raw`[\p{L}\p{N}._%+-]\s*@\s*[\p{L}\p{N}-]{1,63}(?:\s*\.\s*[\p{L}\p{N}-]{1,63}){0,7}\s*\.\s*\p{L}{2,24}(?![\p{L}\p{N}_-])`, "u");
