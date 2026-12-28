@@ -49,7 +49,8 @@ export function DiaryHub() {
   const state = useExchange<DiaryView>(endpoint, "entryId");
   const view = state.view;
   const discussion = view?.discussion;
-  return <ExchangeLayout title={t.diary} description={t.diaryDescription} state={state}>
+  return <ExchangeLayout title={t.diary} description={t.diaryDescription} state={state}
+    footer={<BlockedMembers changed={state.refresh} version={view} />}>
     {view?.groupId && <ExchangeForm endpoint={endpoint} fields={{ groupId: view.groupId }} submit={t.newEntry}
       saved={({ entry }: { entry: { id: string } }) => state.saved(entry.id)}>
       <ExchangeSelect name="language" label={t.entryLanguage} options={languages.map((value) => ({ value, label: p.languages[value] }))} />
@@ -79,6 +80,5 @@ export function DiaryHub() {
       <ExchangePagination page={discussion.notes} change={(offset) => state.detail(discussion.entry.id, offset)} label={t.notes} />
       <NoteForm key={discussion.entry.id} entryId={discussion.entry.id} saved={() => state.saved(discussion.entry.id)} />
     </section>}
-    <BlockedMembers changed={state.refresh} version={view} />
   </ExchangeLayout>;
 }

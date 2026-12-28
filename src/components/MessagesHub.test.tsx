@@ -190,3 +190,10 @@ it("keeps unsent drafts while blocking and closes only a conversation that becom
   expect(container.textContent).not.toContain(`Reply to ${second.title}`);
   expect(container.querySelector('[role="alert"]')).toBeNull();
 });
+
+it("keeps blocked members reachable after the last group is removed", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () =>
+    Response.json({ ...initial, groupId: null, groups: page([]), threads: page([]) })));
+  await render();
+  expect(container.querySelector("summary")?.textContent).toBe("Members you blocked");
+});

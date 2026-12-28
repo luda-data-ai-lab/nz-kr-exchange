@@ -35,7 +35,8 @@ export function MessagesHub() {
     posted(result);
   }
 
-  return <ExchangeLayout title={t.messages} description={t.messageDescription} state={state}>
+  return <ExchangeLayout title={t.messages} description={t.messageDescription} state={state}
+    footer={<BlockedMembers changed={state.refresh} version={view} />}>
     {groupId && <ExchangeForm endpoint={endpoint} fields={{ groupId }} submit={t.newThread} saved={threadCreated}>
       <ExchangeField name="title" label={t.titleField} maxLength={exchangeLengths.title} value={newThread.title}
         change={(value) => editDraft("title", value)} />
@@ -68,6 +69,5 @@ export function MessagesHub() {
         <ExchangeField name="body" label={t.replyField} maxLength={exchangeLengths.body} multiline />
       </ExchangeForm>
     </section>}
-    <BlockedMembers changed={state.refresh} version={view} />
   </ExchangeLayout>;
 }

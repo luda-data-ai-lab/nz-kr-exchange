@@ -63,8 +63,8 @@ export function useExchange<T extends GroupView>(endpoint: string, detailKey: st
   };
 }
 
-export function ExchangeLayout({ title, description, state, children }: {
-  title: string; description: string; state: ReturnType<typeof useExchange<GroupView>>; children: ReactNode;
+export function ExchangeLayout({ title, description, state, children, footer }: {
+  title: string; description: string; state: ReturnType<typeof useExchange<GroupView>>; children: ReactNode; footer?: ReactNode;
 }) {
   const { messages: { exchange: t, auth: a } } = useLocale();
   const { view, error, busy } = state;
@@ -87,6 +87,7 @@ export function ExchangeLayout({ title, description, state, children }: {
         <ExchangePagination page={view.groups} change={state.groupPage} label={t.group} />
       </div>
       {view.groupId ? children : <p role="status">{t.noGroup}</p>}
+      {footer}
     </fieldset>}
   </main>;
 }
