@@ -26,6 +26,8 @@ it("runs one production PM2 instance without embedding credentials", () => {
 
 it("overwrites the client IP and proxies to the loopback with a body limit", () => {
   const nginx = read("deploy/nginx/nzkr.ludaresearch.org.conf");
+  expect(nginx).toMatch(/^\s*listen 80;$/m);
+  expect(nginx).toMatch(/^\s*listen \[::\]:80;$/m);
   expect(nginx).toContain("server_name nzkr.ludaresearch.org;");
   expect(nginx).toContain("proxy_set_header X-Real-IP $remote_addr;");
   expect(nginx).toContain("proxy_pass http://127.0.0.1:3000;");
