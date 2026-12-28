@@ -262,15 +262,16 @@ describe("administrator catalog writes", () => {
     expect(await audit()).toEqual([]);
   });
 
-  it("rejects duplicate quiz choices after trimming and normalizing case and width", async () => {
+  it("rejects exact duplicates after trimming and allows case-sensitive distinctions", async () => {
     const save = (choices: string[]) => saveQuiz(request(adminPath + "/quizzes", "admin", { ...quiz, choices }));
-    for (const choices of [["Hello", "Hello"], ["Hello", "  heLLo "], ["Hello", "ＨＥＬＬＯ"]]) {
+    for (const choices of [["Hello", "Hello"], ["Hello", "  Hello "]]) {
       const response = await save(choices);
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({ error: "DUPLICATE_QUIZ_CHOICES" });
     }
     expect(await audit()).toEqual([]);
     expect((await save(["Hello", "Goodbye"])).status).toBe(200);
+    expect((await save(["Polish", "polish"])).status).toBe(200);
   });
 
   it("filters late and nested text, stores only server-owned flag metadata and rechecks activation", async () => {
